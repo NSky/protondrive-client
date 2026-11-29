@@ -431,6 +431,11 @@ are fetched together, up to 50 items per request. New remote folders are likewis
 to 8 at once. Local changes are found by a scan of names,
 sizes and modification times (no file content is read). With `--watch`, file system events trigger a pass a few
 seconds after changes settle, the events feed is polled every 30 seconds, and a full scan runs every 15 minutes.
+A pass that fails is retried a minute later, with a warning. A pass that fails with "401 (Unauthorized)" is first
+retried after 5 seconds without one: that is usually a single failed refresh of the access token (a network blip,
+or the network not back yet after a resume), and the next try refreshes again. If it fails again, the warning says
+why the refresh failed, when that is known. Once a pass succeeds after a warning, a line says so (for a 401:
+"signed in to Proton Drive again"), so the log does not end on an error while sync works.
 
 **Running it automatically.** `protondrive service enable` runs the sync as your own systemd user service (see
 [Background sync for each user](#background-sync-for-each-user)). The installed units are:

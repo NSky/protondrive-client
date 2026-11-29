@@ -8,6 +8,12 @@ internal interface ISyncObserver
     void Warning(SyncPair pair, string message);
 
     /// <summary>
+    /// Watch mode: a pass succeeded after a failure that was reported with <see cref="Warning"/>, so the log does not
+    /// end on that warning while sync works.
+    /// </summary>
+    void Recovered(SyncPair pair, string message);
+
+    /// <summary>
     /// Deletions that look like an accident were held back (see <see cref="SyncSafety"/>); they wait for
     /// <c>sync --force</c>. Called before <see cref="PlanReady"/>, on every pass while they are pending.
     /// </summary>

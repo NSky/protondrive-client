@@ -3,6 +3,20 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.11] - Unreleased
+
+### Fixed
+
+- **No more stray "401 (Unauthorized)" warnings in watch mode.** When the access token expired and refreshing it
+  failed once (a network blip, or the network not back yet after a resume), Proton's SDK retried with the expired
+  token, and the pass failed with a bare 401. The session was fine, and the next pass a minute later worked. Now
+  `sync --watch` retries such a pass after 5 seconds without a warning. If it fails again, the warning says why the
+  token could not be refreshed, for example `the server answered 503 (Service Unavailable)`.
+- **The log says when sync works again.** After a failed pass was reported with a warning, the next successful
+  pass in `sync --watch` adds a line such as `… ⇄ /: signed in to Proton Drive again (the access token was
+  refreshed); sync is working.`, so the log no longer ends on an error while everything works. If the same problem
+  comes back later, it is reported again.
+
 ## [0.2.10] - 2026-11-27
 
 ### Added

@@ -52,12 +52,26 @@ internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
             && stored.RefreshToken != sentRefreshToken)
         {
             HttpTrace.Note($"{request.Method} {request.RequestUri} answered with tokens refreshed by another process");
+            TokenRefreshStatus.RecordSuccess();
             return CreateRefreshResponse(request, stored);
         }
 
-        var response = await HttpTrace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage response;
+        try
+        {
+            response = await HttpTrace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The SDK swallows this and carries on with the expired token; keep the reason for the error message.
+            // HttpClient's timeout also arrives as a cancellation, so it cannot be told apart from Ctrl+C here.
+            TokenRefreshStatus.RecordFailure(ex is OperationCanceledException ? "the request timed out or was cancelled" : ex.Message);
+            throw;
+        }
+
         if (!response.IsSuccessStatusCode || response.Content is null)
         {
+            TokenRefreshStatus.RecordFailure($"the server answered {(int)response.StatusCode} ({response.ReasonPhrase})");
             return response;
         }
 
@@ -74,6 +88,11 @@ internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
         if (TryReadTokens(body, out var accessToken, out var refreshToken))
         {
             store.UpdateTokensWhileLocked(sessionId, accessToken, refreshToken);
+            TokenRefreshStatus.RecordSuccess();
+        }
+        else
+        {
+            TokenRefreshStatus.RecordFailure("the server's answer held no new tokens");
         }
 
         return response;

@@ -1,3 +1,6 @@
+using System.Net;
+using NSkyLabs.ProtonDrive.Core.Auth;
+
 namespace NSkyLabs.ProtonDrive.Sync;
 
 internal sealed record SyncWatchOptions
@@ -13,6 +16,13 @@ internal sealed record SyncWatchOptions
 
     /// <summary>Wait after a failed pass before trying that pair again.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Wait before retrying a pass that failed with "401 (Unauthorized)". That usually means one access-token refresh
+    /// failed (a network blip, the network not back yet after a resume); the next attempt refreshes again. Only a
+    /// second failure in a row is reported.
+    /// </summary>
+    public TimeSpan UnauthorizedRetryDelay { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Checked while no pass is running; returning true stops the watch (e.g. a new version was installed and the
@@ -72,7 +82,7 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
 
                     try
                     {
-                        await engine.RunAsync(
+                        var result = await engine.RunAsync(
                                 state.Pair,
                                 new SyncPassOptions { LocalMayHaveChanged = localDue || fullDue || state.WatcherFailed },
                                 cancellationToken)
@@ -83,6 +93,14 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
                         {
                             state.NextFullScan = DateTime.UtcNow + options.FullScanInterval;
                         }
+
+                        state.UnauthorizedRetried = false;
+                        // A pass skipped because another process is syncing proves nothing yet.
+                        if (state.ReportedFailure is { } reported && result.Outcome != SyncPassOutcome.Busy)
+                        {
+                            state.ReportedFailure = null;
+                            observer.Recovered(state.Pair, RecoveryMessage(reported));
+                        }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                     {
@@ -91,8 +109,22 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
                             throw;
                         }
 
-                        observer.Warning(state.Pair, $"Sync failed, retrying in {options.RetryDelay.TotalSeconds:0}s: {ex.Message}");
-                        state.NotBefore = DateTime.UtcNow + options.RetryDelay;
+                        var unauthorized = IsUnauthorized(ex);
+                        if (unauthorized && !state.UnauthorizedRetried)
+                        {
+                            // Most likely one failed token refresh: try again soon, without a warning.
+                            state.UnauthorizedRetried = true;
+                            state.NotBefore = DateTime.UtcNow + options.UnauthorizedRetryDelay;
+                        }
+                        else
+                        {
+                            observer.Warning(
+                                state.Pair,
+                                $"Sync failed, retrying in {options.RetryDelay.TotalSeconds:0}s: {DescribeFailure(ex, unauthorized ? TokenRefreshStatus.LastFailure : null)}");
+                            state.NotBefore = DateTime.UtcNow + options.RetryDelay;
+                            state.ReportedFailure = unauthorized ? ReportedFailure.Unauthorized : ReportedFailure.Other;
+                        }
+
                         state.MarkLocalDirty();
                     }
                 }
@@ -113,6 +145,43 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
         }
     }
 
+    /// <summary>Whether the failure is an HTTP 401, which the SDK raises when a token refresh did not work out.</summary>
+    internal static bool IsUnauthorized(Exception ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+            {
+                return true;
+            }
+
+            if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsUnauthorized))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The line shown when a pass succeeds after a reported failure.</summary>
+    internal static string RecoveryMessage(ReportedFailure failure) =>
+        failure == ReportedFailure.Unauthorized
+            ? "signed in to Proton Drive again (the access token was refreshed); sync is working."
+            : "sync is working again.";
+
+    internal enum ReportedFailure
+    {
+        Unauthorized,
+        Other,
+    }
+
+    /// <summary>The error message, plus why the token refresh failed when that is known.</summary>
+    internal static string DescribeFailure(Exception ex, string? refreshFailure) =>
+        refreshFailure is { Length: > 0 }
+            ? $"{ex.Message} The access token could not be refreshed: {refreshFailure}."
+            : ex.Message;
+
     private sealed class PairState(SyncPair pair) : IDisposable
     {
         private FileSystemWatcher? _watcher;
@@ -130,6 +199,12 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
         public DateTime NextFullScan { get; set; }
 
         public DateTime NotBefore { get; set; }
+
+        /// <summary>The last pass failed with a 401 and was retried soon without a warning.</summary>
+        public bool UnauthorizedRetried { get; set; }
+
+        /// <summary>A failure was reported with a warning and no pass has succeeded since.</summary>
+        public ReportedFailure? ReportedFailure { get; set; }
 
         /// <summary>File events cannot be trusted (watch limit reached or buffer overflow): rescan on every pass.</summary>
         public bool WatcherFailed { get; private set; }

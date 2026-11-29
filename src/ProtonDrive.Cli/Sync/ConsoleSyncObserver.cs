@@ -85,6 +85,17 @@ internal sealed class ConsoleSyncObserver(bool showProgress, bool quietWhenUpToD
         }
     }
 
+    public void Recovered(SyncPair pair, string message)
+    {
+        // The problem is over: if it comes back, warn about it again.
+        foreach (var key in _shownWarnings.Keys.Where(k => k.StartsWith(pair.Id + ":", StringComparison.Ordinal)))
+        {
+            _shownWarnings.TryRemove(key, out _);
+        }
+
+        Write(Ansi.Success($"{Describe(pair)}: {message}"));
+    }
+
     public void PlanReady(SyncPair pair, SyncPlan plan, bool dryRun)
     {
         Write($"{Describe(pair)}: {Summarize(plan)}");

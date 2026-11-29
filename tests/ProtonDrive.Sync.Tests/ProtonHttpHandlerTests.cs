@@ -49,6 +49,30 @@ public sealed class ProtonHttpHandlerTests : IDisposable
         Assert.Equal(second["AccessToken"]!.GetValue<string>(), store.Load()!.AccessToken);
     }
 
+    [Fact]
+    public async Task A_failed_refresh_is_recorded_with_its_reason_and_cleared_by_the_next_success()
+    {
+        var store = new SessionStore(_directory);
+        store.Save(NewSession("refresh-0"));
+
+        var unavailable = new HttpClient(new ProtonHttpHandler(store) { InnerHandler = new StatusServer(HttpStatusCode.ServiceUnavailable) })
+        {
+            BaseAddress = new Uri("https://drive-api.example/"),
+        };
+        await RefreshAsync(unavailable, "refresh-0");
+        Assert.Equal("the server answered 503 (Service Unavailable)", TokenRefreshStatus.LastFailure);
+
+        var unreachable = new HttpClient(new ProtonHttpHandler(store) { InnerHandler = new ThrowingServer() })
+        {
+            BaseAddress = new Uri("https://drive-api.example/"),
+        };
+        await Assert.ThrowsAsync<HttpRequestException>(() => RefreshAsync(unreachable, "refresh-0"));
+        Assert.Equal("Name or service not known", TokenRefreshStatus.LastFailure);
+
+        await RefreshAsync(CreateClient(store, new FakeAuthServer("refresh-0")), "refresh-0");
+        Assert.Null(TokenRefreshStatus.LastFailure);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_directory, recursive: true);
@@ -82,6 +106,18 @@ public sealed class ProtonHttpHandlerTests : IDisposable
         PasswordMode = 1,
         KeyPassphrases = [],
     };
+
+    private sealed class StatusServer(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
+    }
+
+    private sealed class ThrowingServer : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("Name or service not known");
+    }
 
     /// <summary>Issues new tokens for the current refresh token and rejects any other, as Proton does.</summary>
     private sealed class FakeAuthServer(string initialRefreshToken) : HttpMessageHandler
