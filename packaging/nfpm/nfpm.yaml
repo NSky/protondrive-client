@@ -1,0 +1,72 @@
+# .deb and .rpm packages of protondrive, built with nfpm (https://nfpm.goreleaser.com) by "make packages".
+#
+# The files come from artifacts/pkgroot, a tree staged by install.sh --prefix /usr --destdir artifacts/pkgroot, so
+# the packages install exactly what "sudo make install PREFIX=/usr" would. Paths are relative to the repository
+# root, where make runs nfpm (nfpm does not expand variables in file paths). The Makefile sets:
+#   VERSION     the version, from Directory.Build.props
+#   NFPM_ARCH   amd64 or arm64 (nfpm names it x86_64 or aarch64 in the .rpm)
+
+name: nsky-protondrive-client
+version: ${VERSION}
+release: 1
+arch: ${NFPM_ARCH}
+platform: linux
+section: net
+priority: optional
+maintainer: NSky Labs <NSky@users.noreply.github.com>
+vendor: NSky Labs
+homepage: https://github.com/NSky/protondrive-client
+license: MIT
+description: |-
+  Unofficial command-line client for Proton Drive, with two-way folder sync.
+  Lists, downloads, uploads, moves and deletes files on Proton Drive, and keeps local folders in sync with it,
+  in the background with a systemd user service. Built on Proton's own Drive SDK and cryptography libraries.
+  Not affiliated with Proton AG.
+
+# The program is self-contained (no .NET runtime needed). It loads OpenSSL for TLS and needs glibc 2.34 or newer.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.34)
+      - libssl3t64 | libssl3 | libssl1.1
+    recommends:
+      - ca-certificates
+      - libnotify-bin
+  rpm:
+    depends:
+      - glibc >= 2.34
+      - libssl.so.3()(64bit)
+    recommends:
+      - ca-certificates
+      - libnotify
+
+contents:
+  - src: artifacts/pkgroot/usr/lib/protondrive
+    dst: /usr/lib/protondrive
+    type: tree
+
+  - src: /usr/lib/protondrive/protondrive
+    dst: /usr/bin/protondrive
+    type: symlink
+
+  - src: artifacts/pkgroot/usr/lib/systemd/user/protondrive-sync-watch.service
+    dst: /usr/lib/systemd/user/protondrive-sync-watch.service
+  - src: artifacts/pkgroot/usr/lib/systemd/user/protondrive-sync.service
+    dst: /usr/lib/systemd/user/protondrive-sync.service
+  - src: artifacts/pkgroot/usr/lib/systemd/user/protondrive-sync.timer
+    dst: /usr/lib/systemd/user/protondrive-sync.timer
+
+  - src: artifacts/pkgroot/usr/share/doc/protondrive
+    dst: /usr/share/doc/protondrive
+    type: tree
+  - src: artifacts/pkgroot/usr/share/licenses/protondrive
+    dst: /usr/share/licenses/protondrive
+    type: tree
+
+  - src: artifacts/pkgroot/etc/profile.d/protondrive.sh
+    dst: /etc/profile.d/protondrive.sh
+    type: config|noreplace
+
+scripts:
+  postinstall: packaging/nfpm/postinstall.sh
+  preremove: packaging/nfpm/preremove.sh

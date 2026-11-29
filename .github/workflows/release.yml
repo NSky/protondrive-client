@@ -2,7 +2,10 @@ name: Release
 
 # Builds self-contained Linux binaries and, for a v* tag, publishes them as a GitHub release:
 #   protondrive-<version>-linux-x64.tar.gz, protondrive-<version>-linux-arm64.tar.gz, SHA256SUMS
-# Each archive holds the program, the systemd user units, README, LICENSE and install.sh.
+#   nsky-protondrive-client_<version>-1_amd64.deb / _arm64.deb (Debian, Ubuntu and derivatives)
+#   nsky-protondrive-client-<version>-1.x86_64.rpm / .aarch64.rpm (Fedora, openSUSE, RHEL and derivatives)
+# Each archive holds the program, the systemd user units, README, LICENSE and install.sh. The .deb and .rpm install
+# the same files into /usr (packaging/nfpm/nfpm.yaml, built with a pinned nfpm from packaging/nfpm/install-nfpm.sh).
 #
 # The Proton.* packages come from this owner's GitHub Packages feed. GITHUB_TOKEN can read them only if each
 # package (Proton.Sdk, Proton.Drive.Sdk, Proton.Drive.Sdk.Account, Proton.Cryptography) grants this repository
@@ -79,10 +82,35 @@ jobs:
           sudo sh "$dir/install.sh" --uninstall
           test ! -e /usr/local/bin/protondrive
 
+      - name: Build the .deb and .rpm
+        run: |
+          packaging/nfpm/install-nfpm.sh "$RUNNER_TEMP/nfpm"
+          make packages RID=${{ matrix.rid }} NFPM="$RUNNER_TEMP/nfpm/nfpm"
+
+      - name: Smoke-test the .deb
+        run: |
+          sudo apt-get install -y ./artifacts/*.deb
+          protondrive version
+          test -f /usr/lib/systemd/user/protondrive-sync-watch.service
+          sudo apt-get remove -y nsky-protondrive-client
+          test ! -e /usr/bin/protondrive
+
+      - name: Smoke-test the .rpm
+        run: |
+          docker run --rm -v "$PWD/artifacts:/packages:ro" fedora:latest sh -euc '
+            dnf install -y /packages/*.rpm
+            protondrive version
+            test -f /usr/lib/systemd/user/protondrive-sync-watch.service
+            dnf remove -y nsky-protondrive-client
+            test ! -e /usr/bin/protondrive'
+
       - uses: actions/upload-artifact@v7
         with:
           name: protondrive-${{ matrix.rid }}
-          path: artifacts/*.tar.gz
+          path: |
+            artifacts/*.tar.gz
+            artifacts/*.deb
+            artifacts/*.rpm
           if-no-files-found: error
 
   release:
@@ -98,7 +126,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+        run: cd dist && sha256sum *.tar.gz *.deb *.rpm > SHA256SUMS
 
       - name: Publish the release
         env:

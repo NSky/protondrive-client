@@ -3,6 +3,15 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.12] - Unreleased
+
+### Added
+
+- **.deb and .rpm packages.** Each release now also has `nsky-protondrive-client` packages for Debian, Ubuntu and
+  derivatives (`.deb`) and for Fedora, openSUSE, RHEL and derivatives (`.rpm`), for x86-64 and ARM64. Open one with
+  your software installer, or use `apt install ./…` or `dnf install ./…`. They install the same files as
+  `install.sh --prefix /usr`, and are checked against `SHA256SUMS` like the archives.
+
 ## [0.2.11] - 2026-11-29
 
 ### Fixed

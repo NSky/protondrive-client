@@ -4,6 +4,7 @@
 #   sudo make install         install system-wide into /usr/local (PREFIX=/usr for distribution packages)
 #   sudo make uninstall       remove it again
 #   make dist                 build the release archive artifacts/protondrive-<version>-<rid>.tar.gz
+#   make packages             after "make", also build the .deb and .rpm into artifacts/ (needs nfpm)
 #   make test                 run the unit tests
 #
 # Building needs the .NET 10 SDK and the NUGET_GITHUB_USER / NUGET_GITHUB_TOKEN variables (see README).
@@ -15,14 +16,17 @@ SYSCONFDIR    ?= /etc
 DESTDIR       ?=
 CONFIGURATION ?= Release
 DOTNET        ?= dotnet
+NFPM          ?= nfpm
 
 ARCH    := $(shell uname -m)
 RID     ?= $(if $(filter x86_64 amd64,$(ARCH)),linux-x64,$(if $(filter aarch64 arm64,$(ARCH)),linux-arm64,unsupported-$(ARCH)))
 VERSION := $(shell sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
 NAME    := protondrive-$(VERSION)-$(RID)
 STAGE   := artifacts/$(NAME)
+PKGROOT := artifacts/pkgroot
+NFPM_ARCH := $(if $(filter linux-x64,$(RID)),amd64,$(if $(filter linux-arm64,$(RID)),arm64,unsupported))
 
-.PHONY: all publish install uninstall dist test clean
+.PHONY: all publish install uninstall dist packages test clean
 
 all: publish
 
@@ -54,6 +58,17 @@ uninstall:
 dist: publish
 	tar -C artifacts -czf artifacts/$(NAME).tar.gz $(NAME)
 	@echo "Created artifacts/$(NAME).tar.gz"
+
+# The .deb and .rpm hold what install.sh puts into /usr; packaging/nfpm/nfpm.yaml lists the files.
+# Like "install", this does not build: run "make" first. packaging/nfpm/install-nfpm.sh fetches nfpm if needed.
+packages:
+	@test -x $(STAGE)/protondrive/protondrive || { echo "Nothing built for $(RID) yet: run 'make' first." >&2; exit 1; }
+	rm -rf $(PKGROOT)
+	sh $(STAGE)/install.sh --prefix /usr --sysconfdir /etc --destdir "$(CURDIR)/$(PKGROOT)"
+	VERSION=$(VERSION) NFPM_ARCH=$(NFPM_ARCH) \
+		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager deb --target artifacts/
+	VERSION=$(VERSION) NFPM_ARCH=$(NFPM_ARCH) \
+		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager rpm --target artifacts/
 
 test:
 	$(DOTNET) run --project tests/ProtonDrive.Sync.Tests

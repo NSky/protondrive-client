@@ -59,6 +59,25 @@ x86-64 and ARM64 Linux distributions with glibc 2.34 or newer (Ubuntu 22.04+, De
 RHEL/Rocky/Alma 9+, openSUSE Leap 15.6+/Tumbleweed, Arch, and others). Alpine and other musl-based distributions
 are not supported.
 
+**On Debian, Ubuntu, Linux Mint and other .deb distributions**, download
+`nsky-protondrive-client_<version>-1_amd64.deb` (or `_arm64.deb`) from the
+[releases page](https://github.com/NSky/protondrive-client/releases) and open it with your software installer, or:
+
+```bash
+sudo apt install ./nsky-protondrive-client_0.2.12-1_amd64.deb
+```
+
+**On Fedora, openSUSE, RHEL and other .rpm distributions**, download
+`nsky-protondrive-client-<version>-1.x86_64.rpm` (or `.aarch64.rpm`) and open it, or:
+
+```bash
+sudo dnf install ./nsky-protondrive-client-0.2.12-1.x86_64.rpm     # openSUSE: sudo zypper install ./...
+```
+
+The packages install into `/usr` (the table below, with `/usr` in place of `/usr/local`) and are removed with
+`sudo apt remove nsky-protondrive-client` or `sudo dnf remove nsky-protondrive-client`. They are not in a package
+repository yet, so updates are not automatic: install the next release's package the same way.
+
 **On Arch Linux**, from the AUR: `yay -S nsky-protondrive-client-bin` (or any AUR helper, or `makepkg -si`).
 
 **From a release** (download `protondrive-<version>-linux-x64.tar.gz` or `-linux-arm64.tar.gz` from the
@@ -183,13 +202,15 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 | `make` | Self-contained release build for this machine's architecture into `artifacts/protondrive-<version>-<rid>/` (`RID=linux-arm64` to choose) |
 | `sudo make install` / `sudo make uninstall` | Install or remove it system-wide (`PREFIX`, `DESTDIR`) |
 | `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
+| `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |
 | `make test` | Run the unit tests (sync planner, session refresh) |
 
 ### Releases
 
 Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
 `.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
-installer, and publishes them with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
+installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
+container), and publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).
 
