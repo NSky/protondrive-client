@@ -1,10 +1,10 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
-using NSkyLabs.ProtonDrive.Sync;
+using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Cli.Drive;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>The parts of Proton Drive a move needs: <see cref="DriveBrowser"/> in the app, an in-memory tree in tests.</summary>
 internal interface IMoveDrive
@@ -253,7 +253,7 @@ internal sealed class MoveService(IMoveDrive drive)
     }
 
     /// <summary>Explains what the move means for the user's synced folders.</summary>
-    public static IEnumerable<string> GetSyncNotes(MovePlan plan, IReadOnlyList<SyncPair> pairs)
+    public static IEnumerable<string> GetSyncNotes(MovePlan plan, IReadOnlyList<SyncedFolder> pairs)
     {
         foreach (var pair in pairs)
         {

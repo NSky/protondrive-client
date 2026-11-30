@@ -1,9 +1,10 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
+using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Cli.Drive;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>The parts of Proton Drive <c>mkdir</c> needs: <see cref="SdkDrive"/> in the app, an in-memory tree in tests.</summary>
 internal interface IMkdirDrive

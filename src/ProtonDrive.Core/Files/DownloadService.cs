@@ -1,9 +1,10 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
+using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.IO;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Cli.Drive;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 internal sealed class DownloadTargetException(string message) : Exception(message);
 

@@ -18,7 +18,7 @@ internal static class MoveCommand
     public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, MoveMode mode, CancellationToken cancellationToken)
     {
         var service = new MoveService(new SdkDrive(DriveBrowser.Create(context)));
-        return RunAsync(service, arguments, mode, LoadSyncPairs, cancellationToken);
+        return RunAsync(service, arguments, mode, LoadSyncedFolders, cancellationToken);
     }
 
     /// <summary>The command with its Proton Drive and sync settings given, so tests can run it on an in-memory tree.</summary>
@@ -26,7 +26,7 @@ internal static class MoveCommand
         MoveService service,
         IReadOnlyList<string> arguments,
         MoveMode mode,
-        Func<IReadOnlyList<SyncPair>> syncPairs,
+        Func<IReadOnlyList<SyncedFolder>> syncedFolders,
         CancellationToken cancellationToken)
     {
         var sources = arguments.Take(arguments.Count - 1).Select(RemotePath.Parse).ToList();
@@ -49,7 +49,7 @@ internal static class MoveCommand
             return 1;
         }
 
-        foreach (var note in MoveService.GetSyncNotes(plan, syncPairs()))
+        foreach (var note in MoveService.GetSyncNotes(plan, syncedFolders()))
         {
             Console.Error.WriteLine(note);
         }
@@ -79,11 +79,11 @@ internal static class MoveCommand
     }
 
     /// <summary>The synced folders, for the notes; none when the settings cannot be read (the move does not depend on them).</summary>
-    private static IReadOnlyList<SyncPair> LoadSyncPairs()
+    private static IReadOnlyList<SyncedFolder> LoadSyncedFolders()
     {
         try
         {
-            return SyncPairStore.Load();
+            return [.. SyncPairStore.Load().Select(p => p.ToSyncedFolder())];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
         {

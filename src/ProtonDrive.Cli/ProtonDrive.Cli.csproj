@@ -20,6 +20,7 @@
     <Using Include="NSkyLabs.ProtonDrive.Core" />
     <Using Include="NSkyLabs.ProtonDrive.Core.Auth" />
     <Using Include="NSkyLabs.ProtonDrive.Core.Drive" />
+    <Using Include="NSkyLabs.ProtonDrive.Core.Files" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NSkyLabs.ProtonDrive.Core.Files;
 using NSkyLabs.ProtonDrive.Core.IO;
 
 namespace NSkyLabs.ProtonDrive.Sync;
@@ -16,6 +17,9 @@ internal sealed record SyncPair
     public required string RemotePath { get; init; }
 
     public required string RemoteRootUid { get; init; }
+
+    /// <summary>What the file services need to know about this pair (see <see cref="SyncedFolder"/>).</summary>
+    public SyncedFolder ToSyncedFolder() => new(LocalPath, RemoteRootUid);
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 

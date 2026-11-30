@@ -1,7 +1,9 @@
 using System.Text;
+using NSkyLabs.ProtonDrive.Core.Auth;
+using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk.Nodes;
 
-namespace NSkyLabs.ProtonDrive.Cli.Mcp;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>Reads a small text file from Proton Drive into memory, for <c>read_text_file</c>. Nothing is written to disk.</summary>
 internal static class TextFileReader

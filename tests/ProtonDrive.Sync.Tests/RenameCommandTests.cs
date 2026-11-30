@@ -1,5 +1,6 @@
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Core.Drive;
+using NSkyLabs.ProtonDrive.Core.Files;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 

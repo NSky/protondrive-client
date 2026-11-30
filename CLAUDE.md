@@ -27,27 +27,30 @@ The test project is an xunit v3 executable, so it runs with `dotnet run` and tak
 
 Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 
-- **`ProtonDrive.Core`**: login and session (`Auth/`), Drive navigation and path helpers (`Drive/`), the file lock.
+- **`ProtonDrive.Core`**: login and session (`Auth/`), Drive navigation and path helpers (`Drive/`), the file
+  services (`Files/`: move, delete, upload, download, mkdir, reading text files), the file lock.
   It pins the `Proton.Cryptography`, `Proton.Drive.Sdk` and `Proton.Drive.Sdk.Account` versions. Keep the two SDK
   packages at the same version.
 - **`ProtonDrive.Sync`**: the sync engine. It has **no console output**: everything the user sees goes through
   `ISyncObserver`, which the CLI implements (`ConsoleSyncObserver`).
-- **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch`
-  (no command-line library). Subfolders: `Drive/` (file commands), `Sync/`, `Service/` (systemd units, update
-  restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file, desktop notifications,
-  systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools run the file commands with their
-  output captured; stdout carries the protocol, so nothing else may write to it).
+- **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch` (no
+  command-line library). Subfolders: `Drive/` (file commands, thin wrappers over `Core/Files/`), `Sync/`, `Service/`
+  (systemd units, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file, desktop
+  notifications, systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools run the file commands
+  with their output captured; stdout carries the protocol, so nothing else may write to it).
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 
 The file commands run on services that print nothing: `MoveService`, `DeleteService`, `UploadService`,
-`DownloadService` and `MkdirService` (`Cli/Drive/`). The first four plan first, checking every path and name
-without changing anything, and their `ExecuteAsync` refuses a plan with problems; `MkdirService` handles each path on
-its own, like `mkdir`. They reach Proton Drive through small interfaces (`IMoveDrive`, `IDeleteDrive`, `IUploadDrive`,
-`IDownloadDrive`, `IMkdirDrive`), implemented by `SdkDrive` in the app (which also holds the SDK's transfer retry
-loops) and by `FakeDrive`, an in-memory tree, in the tests. The commands only print, ask for confirmation, show
-progress (`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit code. `info` and `ls`
-print directly; they only read.
+`DownloadService` and `MkdirService` (`Core/Files/`), so other apps can use them too. The first four plan first,
+checking every path and name without changing anything, and their `ExecuteAsync` refuses a plan with problems;
+`MkdirService` handles each path on its own, like `mkdir`. They reach Proton Drive through small interfaces
+(`IMoveDrive`, `IDeleteDrive`, `IUploadDrive`, `IDownloadDrive`, `IMkdirDrive`), implemented by `SdkDrive` in the
+app (which also holds the SDK's transfer retry loops) and by `FakeDrive`, an in-memory tree, in the tests. The
+services know nothing about sync settings: the move and delete notes take `SyncedFolder` records (Core), which
+`SyncPair.ToSyncedFolder()` provides. The commands only print, ask for confirmation, show progress
+(`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit code. `info` and `ls` print
+directly; they only read.
 
 Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
 shared by the whole process, so they must not run in parallel.

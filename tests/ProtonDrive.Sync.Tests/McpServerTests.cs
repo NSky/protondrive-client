@@ -1,5 +1,6 @@
 using System.Text;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
+using NSkyLabs.ProtonDrive.Core.Files;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 

@@ -1,8 +1,8 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
-using NSkyLabs.ProtonDrive.Sync;
+using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk.Nodes;
 
-namespace NSkyLabs.ProtonDrive.Cli.Drive;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>The parts of Proton Drive a deletion needs: <see cref="SdkDrive"/> in the app, an in-memory tree in tests.</summary>
 internal interface IDeleteDrive
@@ -153,7 +153,7 @@ internal sealed class DeleteService(IDeleteDrive drive)
     }
 
     /// <summary>Explains what deleting the items means for the user's synced folders.</summary>
-    public static IEnumerable<string> GetSyncNotes(DeletePlan plan, IReadOnlyList<SyncPair> pairs)
+    public static IEnumerable<string> GetSyncNotes(DeletePlan plan, IReadOnlyList<SyncedFolder> pairs)
     {
         foreach (var pair in pairs)
         {

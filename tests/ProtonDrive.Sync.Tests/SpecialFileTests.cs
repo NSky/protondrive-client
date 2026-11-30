@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
+using NSkyLabs.ProtonDrive.Core.Files;
 using NSkyLabs.ProtonDrive.Core.IO;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;

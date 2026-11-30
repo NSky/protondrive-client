@@ -1,6 +1,7 @@
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
+using NSkyLabs.ProtonDrive.Core.Files;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
@@ -188,7 +189,7 @@ public sealed class DeleteServiceTests
     [Fact]
     public async Task Notes_say_what_happens_to_synced_folders()
     {
-        var pair = new SyncPair { Id = "p", LocalPath = "/home/me/Docs", RemotePath = "/Docs", RemoteRootUid = _drive.Uid("/Docs").ToString() };
+        var pair = new SyncedFolder("/home/me/Docs", _drive.Uid("/Docs").ToString());
 
         var inside = DeleteService.GetSyncNotes(await Plan(["/Docs/Sub/inner.txt"]), [pair]).ToList();
         var root = DeleteService.GetSyncNotes(await Plan(["/Docs"], recursive: true), [pair]).ToList();
@@ -315,7 +316,7 @@ public sealed class DeleteServiceTests
     [Fact]
     public async Task Sync_notes_are_shown_before_asking()
     {
-        var pair = new SyncPair { Id = "p", LocalPath = "/home/me/Docs", RemotePath = "/Docs", RemoteRootUid = _drive.Uid("/Docs").ToString() };
+        var pair = new SyncedFolder("/home/me/Docs", _drive.Uid("/Docs").ToString());
 
         var (_, output) = await CommandCapture.RunAsync(
             () => DeleteCommand.RunAsync(Service, ["/Docs/a.txt"], false, false, false, Answer("n"), () => [pair], CancellationToken.None),

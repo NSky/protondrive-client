@@ -1,6 +1,7 @@
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
+using NSkyLabs.ProtonDrive.Core.Files;
 using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
@@ -410,7 +411,7 @@ public sealed class MoveServiceTests
         Assert.All(results, r => Assert.True(r.Moved));
     }
 
-    private async Task<List<string>> Notes(string[] sources, string destination, MoveMode mode, SyncPair pair)
+    private async Task<List<string>> Notes(string[] sources, string destination, MoveMode mode, SyncedFolder pair)
     {
         var plan = await Service.PlanAsync(sources.Select(P).ToList(), P(destination), mode, CancellationToken.None);
         Assert.Empty(plan.Problems);
@@ -420,11 +421,5 @@ public sealed class MoveServiceTests
     private Task<(int ExitCode, string Output)> Command(string[] arguments, MoveMode mode) =>
         CommandCapture.RunAsync(() => MoveCommand.RunAsync(Service, arguments, mode, () => [], CancellationToken.None), CancellationToken.None);
 
-    private SyncPair Pair(string remotePath, string localPath) => new()
-    {
-        Id = "pair1",
-        LocalPath = localPath,
-        RemotePath = remotePath,
-        RemoteRootUid = _drive.Uid(remotePath).ToString(),
-    };
+    private SyncedFolder Pair(string remotePath, string localPath) => new(localPath, _drive.Uid(remotePath).ToString());
 }

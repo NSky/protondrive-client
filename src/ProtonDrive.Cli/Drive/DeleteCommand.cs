@@ -29,7 +29,7 @@ internal static class DeleteCommand
             CanAsk: !Console.IsInputRedirected && !Console.IsErrorRedirected,
             Ask: ConsolePrompt.ReadLine);
 
-        return RunAsync(service, pathArguments, recursive, permanent, assumeYes, prompt, LoadSyncPairs, cancellationToken);
+        return RunAsync(service, pathArguments, recursive, permanent, assumeYes, prompt, LoadSyncedFolders, cancellationToken);
     }
 
     /// <summary>How to ask for confirmation: whether there is a terminal to ask on, and the question asked there.</summary>
@@ -43,7 +43,7 @@ internal static class DeleteCommand
         bool permanent,
         bool assumeYes,
         DeletePrompt prompt,
-        Func<IReadOnlyList<SyncPair>> syncPairs,
+        Func<IReadOnlyList<SyncedFolder>> syncedFolders,
         CancellationToken cancellationToken)
     {
         var paths = pathArguments.Select(RemotePath.Parse).ToList();
@@ -91,7 +91,7 @@ internal static class DeleteCommand
             Console.Error.WriteLine(item.IsFolder ? $"  {shown}/ (folder, with everything in it)" : $"  {shown}");
         }
 
-        foreach (var note in DeleteService.GetSyncNotes(plan, syncPairs()))
+        foreach (var note in DeleteService.GetSyncNotes(plan, syncedFolders()))
         {
             Console.Error.WriteLine(note);
         }
@@ -136,11 +136,11 @@ internal static class DeleteCommand
     }
 
     /// <summary>The synced folders, for the notes; none when the settings cannot be read (the deletion does not depend on them).</summary>
-    private static IReadOnlyList<SyncPair> LoadSyncPairs()
+    private static IReadOnlyList<SyncedFolder> LoadSyncedFolders()
     {
         try
         {
-            return SyncPairStore.Load();
+            return [.. SyncPairStore.Load().Select(p => p.ToSyncedFolder())];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
         {

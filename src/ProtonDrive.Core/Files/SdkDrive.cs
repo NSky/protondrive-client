@@ -1,8 +1,9 @@
+using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 
-namespace NSkyLabs.ProtonDrive.Cli.Drive;
+namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>
 /// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>,
