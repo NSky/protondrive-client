@@ -18,6 +18,10 @@ Restart=on-failure
 RestartSec=60
 # Exit code 3: the Proton session has ended. Run 'protondrive login', then 'protondrive service enable' again.
 RestartPreventExitStatus=3
+# Exit code 75: a new version was installed and protondrive is restarting on it. That is not a failure, and it is
+# always restarted, even when protondrive could not ask systemd to restart it itself.
+SuccessExitStatus=75
+RestartForceExitStatus=75
 
 [Install]
 WantedBy=default.target

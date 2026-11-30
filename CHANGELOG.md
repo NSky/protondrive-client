@@ -3,6 +3,23 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.13] - Unreleased
+
+### Added
+
+- **`rename` gives a file or folder a new name.** `protondrive rename /Docs/old.txt new.txt` (also `ren`) renames
+  the item in its folder. Like `move`, it never overwrites anything, and the next sync renames the local copy of a
+  synced item too. Unlike `move`, a new name that matches an existing folder is refused instead of moving the item
+  into that folder.
+
+### Fixed
+
+- **Restarting on a new version no longer logs a failure.** After an update, the watch service restarted on the new
+  version as it should, but systemd logged `Failed with result 'exit-code'` with status 75: the stop that the
+  restart sends could arrive before protondrive exited cleanly. The service now treats exit code 75 as a clean
+  restart, and protondrive exits with 0 when systemd is already stopping it. The unit file changes with this
+  release, and the next update reloads it on its own.
+
 ## [0.2.12] - 2026-11-29
 
 ### Added

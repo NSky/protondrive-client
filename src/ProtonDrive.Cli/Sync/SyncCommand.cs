@@ -24,7 +24,8 @@ internal static class SyncCommand
 
     /// <summary>
     /// Exit code of <c>sync --watch</c> under systemd when a new version was installed but the restart could not be
-    /// requested: non-zero, so <c>Restart=on-failure</c> starts the new version.
+    /// requested. The unit treats it as a clean exit and always restarts on it (<c>SuccessExitStatus</c>,
+    /// <c>RestartForceExitStatus</c>).
     /// </summary>
     private const int UpdatedExitCode = 75;
 
@@ -435,7 +436,9 @@ internal static class SyncCommand
             SystemdStatus.Set($"Restarting on the new version ({newVersion})");
             if (!UpdateWatcher.RequestServiceRestart())
             {
-                return UpdatedExitCode;
+                // systemctl runs in this unit's cgroup, so the restart it queued can stop it (and this process)
+                // before it reports success. If systemd is already stopping us, the restart is under way.
+                return cancellationToken.IsCancellationRequested ? 0 : UpdatedExitCode;
             }
 
             // systemd stops this process as part of the restart; wait for it rather than racing it.

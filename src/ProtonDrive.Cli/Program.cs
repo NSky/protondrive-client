@@ -174,6 +174,21 @@ try
             return await MoveCommand.RunAsync(context, positional, cts.Token);
         }
 
+        case "rename":
+        case "ren":
+        {
+            // Not filtered for '-': a new name may start with a dash.
+            var positional = commandArgs.Skip(1).ToArray();
+            if (positional.Length != 2)
+            {
+                Console.Error.WriteLine(RenameCommand.Usage);
+                return 2;
+            }
+
+            var context = await auth.ResumeAsync(cts.Token);
+            return await RenameCommand.RunAsync(context, positional[0], positional[1], cts.Token);
+        }
+
         case "mkdir":
         {
             var flags = commandArgs.Skip(1).Where(a => a.StartsWith('-')).ToHashSet(StringComparer.Ordinal);
@@ -320,6 +335,8 @@ static void PrintHelp()
               -p, --parents             also create missing parent folders; existing folders are fine
           move <source>... <dest>     Move items into a folder, or move or rename one item; nothing is
                                       ever overwritten (also: mv)
+          rename <path> <new-name>    Rename a file or folder in its folder; nothing is ever overwritten
+                                      (also: ren)
           delete <path>...            Move files or folders to the Proton Drive trash; asks first (also: rm)
               -r, --recursive           needed to delete a folder
               --permanent               delete permanently instead of moving to the trash

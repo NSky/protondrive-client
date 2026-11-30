@@ -46,7 +46,7 @@ folders.
 | Upload a file or folder (`upload`), never overwriting | ✅ |
 | Delete files or folders (`delete`): to the trash, or permanently | ✅ |
 | Create folders (`mkdir`) | ✅ |
-| Move or rename files and folders (`move`), never overwriting | ✅ |
+| Move or rename files and folders (`move`, `rename`), never overwriting | ✅ |
 | Bidirectional sync of local folders (`sync`), once or continuously (`--watch`) | ✅ |
 
 ## Install
@@ -261,6 +261,7 @@ All namespaces start with `NSkyLabs.ProtonDrive`.
 | `upload <local-path> [remote-folder] [--no-progress]` | Upload a file or a folder |
 | `mkdir <remote-path>... [-p]` | Create folders; `-p` also creates missing parent folders |
 | `move <source>... <destination>` | Move files or folders into a folder, or move or rename one item |
+| `rename <remote-path> <new-name>` | Rename a file or folder, keeping it in its folder (also: `ren`) |
 | `delete <remote-path>... [-r] [--permanent] [-y]` | Move files or folders to the Proton Drive trash, or delete them permanently |
 | `sync add <local-folder> <remote-folder>` | Keep a local folder and a remote folder in sync |
 | `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed |
@@ -368,6 +369,18 @@ Version ID:        …
 - For items in synced folders, you are told what the next sync does: it moves the local copy along, moves it to the
   local trash if the item left the synced folder, or downloads it if the item moved in.
 - Exit code 1 if anything could not be moved.
+
+`rename` (also `ren`) gives one file or folder a new name in the same folder:
+`protondrive rename /Docs/old.txt new.txt`.
+
+- `<new-name>` is a name, not a path: it cannot contain `/`. To move an item elsewhere, use `move`.
+- It never moves the item: if a folder called `<new-name>` exists next to it, the rename is refused, where
+  `move /Docs/old.txt /Docs/<name>` would move the item into that folder.
+- **Nothing is overwritten**: if the name is taken, nothing is renamed. Names are case-sensitive, so `a.txt` can
+  become `A.txt`.
+- An item in a synced folder keeps its sync state, and the next sync renames the local copy too. Renaming the
+  synced folder itself keeps it synced.
+- Exit code 1 if the item could not be renamed, 2 if the new name is not valid.
 
 `delete` (also `rm`):
 
@@ -504,7 +517,7 @@ Two passes on the same folder never overlap (a lock per folder), so a sync start
 service runs is safe. If the Proton session ends, the watch service exits with code 3 and stays stopped; run
 `protondrive login`, then `protondrive service enable` again.
 When a new version is installed, the watch service restarts on it once no pass is running (if the restart cannot be
-requested, it exits with code 75 and systemd starts it again).
+requested, it exits with code 75, which the unit treats as a clean exit, and systemd starts it again).
 
 **Not synced:** symbolic links, special files, names that are not valid on this system, Proton Docs and Sheets
 (they have no file content), and editor lock and swap files (`.~lock.*#`, `~$*`, `.*.swp`), `.DS_Store`,

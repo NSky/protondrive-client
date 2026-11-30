@@ -21,14 +21,32 @@ internal static class MoveCommand
 {
     public static string Usage => $"Usage: {AppInfo.CommandName} move <source>... <destination>";
 
-    public static async Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    /// <summary>The words used in messages, and whether the destination is always the new path.</summary>
+    /// <param name="DestinationIsNewPath">
+    /// True for <c>rename</c>: the destination is never a folder to move into, even when a folder of that name exists.
+    /// </param>
+    internal sealed record Mode(string Verb, string Past, string Progressive, bool DestinationIsNewPath)
+    {
+        public static Mode Move { get; } = new("move", "moved", "Moving", DestinationIsNewPath: false);
+
+        public static Mode Rename { get; } = new("rename", "renamed", "Renaming", DestinationIsNewPath: true);
+
+        public string PastCapitalized => char.ToUpperInvariant(Past[0]) + Past[1..];
+    }
+
+    public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        return RunAsync(context, arguments, Mode.Move, cancellationToken);
+    }
+
+    public static async Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, Mode mode, CancellationToken cancellationToken)
     {
         var sources = arguments.Take(arguments.Count - 1).Select(RemotePath.Parse).DistinctBy(p => p.ToString(), StringComparer.Ordinal).ToList();
         var destinationPath = RemotePath.Parse(arguments[^1]);
 
         if (sources.FirstOrDefault(p => p.IsRoot) is not null)
         {
-            Console.Error.WriteLine("The root of My files cannot be moved.");
+            Console.Error.WriteLine($"The root of My files cannot be {mode.Past}.");
             return 2;
         }
 
@@ -40,7 +58,9 @@ internal static class MoveCommand
         string? newName = null;
         RemotePath targetFolderPath;
 
-        var destination = await TryResolveAsync(browser, destinationPath, destinationAncestors, cancellationToken).ConfigureAwait(false);
+        var destination = mode.DestinationIsNewPath
+            ? null
+            : await TryResolveAsync(browser, destinationPath, destinationAncestors, cancellationToken).ConfigureAwait(false);
         if (destination is FolderNode folder)
         {
             targetFolder = folder;
@@ -83,7 +103,7 @@ internal static class MoveCommand
             var node = await browser.ResolveAsync(source, cancellationToken, ancestors).ConfigureAwait(false);
             if (!node.Name.TryGetValue(out var name))
             {
-                Console.Error.WriteLine($"{source}: the name cannot be decrypted, so it cannot be moved. Nothing was moved.");
+                Console.Error.WriteLine($"{source}: the name cannot be decrypted, so it cannot be {mode.Past}. Nothing was {mode.Past}.");
                 return 1;
             }
 
@@ -99,19 +119,19 @@ internal static class MoveCommand
                 Console.Error.WriteLine(problem);
             }
 
-            Console.Error.WriteLine("Nothing was moved.");
+            Console.Error.WriteLine($"Nothing was {mode.Past}.");
             return 1;
         }
 
         var destinationAncestorUids = destinationAncestors.Select(a => a.Uid.ToString()).ToHashSet(StringComparer.Ordinal);
-        foreach (var note in GetSyncNotes(items, destinationAncestorUids))
+        foreach (var note in GetSyncNotes(items, destinationAncestorUids, mode))
         {
             Console.Error.WriteLine(note);
         }
 
         var failed = 0;
         var byUid = items.ToDictionary(i => i.Node.Uid.ToString(), StringComparer.Ordinal);
-        using (var activity = Activity.Begin("Moving on Proton Drive", "items"))
+        using (var activity = Activity.Begin($"{mode.Progressive} on Proton Drive", "items"))
         {
             activity.SetTotal(items.Count);
             var requests = items.Select(i => new NodeMoveItem(i.Node.Uid, i.Node.ParentUid!.Value, i.Name, i.TargetName));
@@ -125,18 +145,18 @@ internal static class MoveCommand
                 if (result.Result.TryGetError(out var error))
                 {
                     failed++;
-                    Console.Error.WriteLine($"Could not move {item.Path} to {target}: {error.Message}");
+                    Console.Error.WriteLine($"Could not {mode.Verb} {item.Path} to {target}: {error.Message}");
                 }
                 else
                 {
-                    Console.WriteLine($"Moved {item.Path} -> {target}");
+                    Console.WriteLine($"{mode.PastCapitalized} {item.Path} -> {target}");
                 }
             }
         }
 
         if (failed > 0)
         {
-            Console.Error.WriteLine($"{failed} of {items.Count} could not be moved.");
+            Console.Error.WriteLine($"{failed} of {items.Count} could not be {mode.Past}.");
             return 1;
         }
 
@@ -196,7 +216,7 @@ internal static class MoveCommand
     }
 
     /// <summary>Explains what the move means for the user's synced folders.</summary>
-    private static IEnumerable<string> GetSyncNotes(List<Item> items, HashSet<string> destinationChain)
+    private static IEnumerable<string> GetSyncNotes(List<Item> items, HashSet<string> destinationChain, Mode mode)
     {
         IReadOnlyList<SyncPair> pairs;
         try
@@ -218,11 +238,11 @@ internal static class MoveCommand
 
                 if (isRoot)
                 {
-                    yield return $"Note: {item.Path} is synced with {pair.LocalPath}; it stays synced after the move.";
+                    yield return $"Note: {item.Path} is synced with {pair.LocalPath}; it stays synced after the {mode.Verb}.";
                 }
                 else if (fromInside && toInside)
                 {
-                    yield return $"Note: {item.Path} is in the folder synced with {pair.LocalPath}; the next sync moves the local copy too.";
+                    yield return $"Note: {item.Path} is in the folder synced with {pair.LocalPath}; the next sync {(mode == Mode.Rename ? "renames" : "moves")} the local copy too.";
                 }
                 else if (fromInside)
                 {
