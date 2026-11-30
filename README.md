@@ -32,7 +32,7 @@ folders.
   instead of walking the whole remote folder tree each time. That keeps it fast, and light on the API, with
   large folders. See [Finding changes](#sync).
 
-## Compared with Proton's official CLI
+## Features
 
 Proton's own [Proton Drive CLI](https://proton.me/support/drive-cli) (June 2026) runs only when you run a command:
 as its [announcement](https://proton.me/blog/proton-drive-cli) says it does not include a full
@@ -40,32 +40,17 @@ synchronization engine. protondrive brings that sync to the Linux terminal.
 
 | | Proton Drive CLI | protondrive |
 | --- | :---: | :---: |
-| Upload, download, list, trash | ✅ | ✅ |
-| Create folders, move, rename | ✅ | ✅ |
-| **Two-way folder sync** | ❌ | ✅ |
-| **Continuous background sync** (systemd service) | ❌ | ✅ |
-| **AI assistants** (MCP server) | ❌ | ✅ |
+| File commands: list, upload, download, create folders, move, rename, trash | ✅ | ✅ |
+| **Two-way folder sync**, once or continuously (`sync`, `sync --watch`) | ❌ | ✅ |
+| **Background sync** for each user, also after logging out (systemd service) | ❌ | ✅ |
+| **AI assistants** (`mcp`: an MCP server, over stdio only) | ❌ | ✅ |
+| Sign in on a computer with a desktop | ✅ | ✅ |
+| Sign in on a server without a desktop, over SSH | ✅ | ✅ |
+| **Saved login encrypted** ([`session encrypt`](#where-data-is-stored): bound to this computer and user, and to the TPM when there is one) | ✅ | ✅ |
 | Linux packages (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
 | Sharing and public links | ✅ | ❌ |
 | Windows and macOS | ✅ | ❌ |
 | Made and supported by Proton | ✅ | ❌ |
-
-## Status
-
-| Feature | State |
-| --- | --- |
-| Login (SRP password, TOTP 2FA, two-password accounts) | ✅ |
-| Session persistence and resume (token refresh saved automatically) | ✅ |
-| Logout | ✅ |
-| Human verification (CAPTCHA) | ❌ not supported yet |
-| List a folder (`ls`) | ✅ |
-| Download a file or folder (`download`) | ✅ |
-| Upload a file or folder (`upload`), never overwriting | ✅ |
-| Delete files or folders (`delete`): to the trash, or permanently | ✅ |
-| Create folders (`mkdir`) | ✅ |
-| Move or rename files and folders (`move`, `rename`), never overwriting | ✅ |
-| Bidirectional sync of local folders (`sync`), once or continuously (`--watch`) | ✅ |
-| MCP server for AI assistants (`mcp`), over stdio only | ✅ |
 
 ## Install
 
