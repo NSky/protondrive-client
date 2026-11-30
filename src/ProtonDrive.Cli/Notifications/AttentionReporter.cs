@@ -12,10 +12,10 @@ internal sealed class AttentionReporter
     private readonly IReadOnlyList<SyncPair> _pairs;
     private readonly bool _background = Console.IsErrorRedirected;
 
-    public AttentionReporter(IReadOnlyList<SyncPair> pairs)
+    public AttentionReporter(IReadOnlyList<SyncPair> pairs, ProtonDriveOptions options)
     {
         _pairs = pairs;
-        Attention = new SyncAttention(OnChanged);
+        Attention = new SyncAttention(options, OnChanged);
     }
 
     public SyncAttention Attention { get; }
@@ -28,7 +28,7 @@ internal sealed class AttentionReporter
             return;
         }
 
-        var problems = _pairs.Select(p => (Pair: p, Summary: SyncAttention.GetSummary(p))).Where(x => x.Summary is not null).ToList();
+        var problems = _pairs.Select(p => (Pair: p, Summary: Attention.GetSummary(p))).Where(x => x.Summary is not null).ToList();
         var time = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
 
         SystemdStatus.Set(problems.Count switch

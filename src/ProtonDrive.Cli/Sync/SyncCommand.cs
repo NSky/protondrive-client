@@ -49,25 +49,27 @@ internal static class SyncCommand
             throw new SyncUsageException($"Unknown option '{unknown}'.");
         }
 
+        var store = new SyncPairStore(auth.Options);
+
         switch (positional.FirstOrDefault())
         {
             case "add":
                 Expect(positional, 3);
-                return await AddAsync(auth, positional[1], positional[2], cancellationToken).ConfigureAwait(false);
+                return await AddAsync(auth, store, positional[1], positional[2], cancellationToken).ConfigureAwait(false);
 
             case "remove":
             case "rm":
                 Expect(positional, 2);
-                return Remove(positional[1]);
+                return Remove(store, positional[1]);
 
             case "list":
             case "ls":
                 Expect(positional, 1);
-                return List();
+                return List(store);
 
             case "status":
                 Expect(positional, 1);
-                return Status();
+                return Status(store);
 
             default:
                 if (positional.Length > 1)
@@ -79,8 +81,8 @@ internal static class SyncCommand
                 var options = new SyncPassOptions { DryRun = flags.Overlaps(["--dry-run", "-n"]), Force = flags.Contains("--force") };
 
                 return flags.Contains("--watch")
-                    ? await WatchAsync(auth, positional.FirstOrDefault(), showProgress, cancellationToken).ConfigureAwait(false)
-                    : await SyncOnceAsync(auth, positional.FirstOrDefault(), options, showProgress, cancellationToken).ConfigureAwait(false);
+                    ? await WatchAsync(auth, store, positional.FirstOrDefault(), showProgress, cancellationToken).ConfigureAwait(false)
+                    : await SyncOnceAsync(auth, store, positional.FirstOrDefault(), options, showProgress, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -92,7 +94,7 @@ internal static class SyncCommand
         }
     }
 
-    private static async Task<int> AddAsync(AuthService auth, string localArgument, string remoteArgument, CancellationToken cancellationToken)
+    private static async Task<int> AddAsync(AuthService auth, SyncPairStore store, string localArgument, string remoteArgument, CancellationToken cancellationToken)
     {
         var localPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(localArgument));
         if (Path.GetPathRoot(localPath) == localPath)
@@ -105,7 +107,7 @@ internal static class SyncCommand
             throw new SyncUsageException($"{localPath} is a file, not a folder.");
         }
 
-        foreach (var appDirectory in new[] { AppInfo.ConfigDirectory, AppInfo.StateDirectory })
+        foreach (var appDirectory in new[] { store.Options.ConfigDirectory, store.Options.StateDirectory })
         {
             if (IsSameOrInside(localPath, appDirectory) || IsSameOrInside(appDirectory, localPath))
             {
@@ -116,7 +118,7 @@ internal static class SyncCommand
         var remotePath = RemotePath.Parse(remoteArgument);
         var remoteDisplay = remotePath.ToString();
 
-        var existing = SyncPairStore.Load();
+        var existing = store.Load();
         foreach (var pair in existing)
         {
             if (IsSameOrInside(localPath, pair.LocalPath) || IsSameOrInside(pair.LocalPath, localPath))
@@ -152,7 +154,7 @@ internal static class SyncCommand
             RemoteRootUid = rootUid,
         };
 
-        SyncPairStore.Update(pairs =>
+        store.Update(pairs =>
         {
             pairs.Add(newPair);
             return true;
@@ -213,9 +215,9 @@ internal static class SyncCommand
         return (current, created);
     }
 
-    private static int Remove(string idOrPath)
+    private static int Remove(SyncPairStore store, string idOrPath)
     {
-        var removed = SyncPairStore.Update(pairs =>
+        var removed = store.Update(pairs =>
         {
             var pair = SyncPairStore.Find(pairs, idOrPath);
             if (pair is not null)
@@ -233,19 +235,19 @@ internal static class SyncCommand
 
         foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
         {
-            File.Delete(removed.DatabasePath + suffix);
+            File.Delete(store.DatabasePath(removed) + suffix);
         }
 
-        File.Delete(removed.LockPath);
-        new SyncAttention().Clear(removed);
+        File.Delete(store.LockPath(removed));
+        new SyncAttention(store.Options).Clear(removed);
 
         Console.WriteLine($"Removed {ConsoleSyncObserver.Describe(removed)}. No files were changed on either side.");
         return 0;
     }
 
-    private static int List()
+    private static int List(SyncPairStore store)
     {
-        var pairs = SyncPairStore.Load();
+        var pairs = store.Load();
         if (pairs.Count == 0)
         {
             Console.WriteLine($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'.");
@@ -260,32 +262,33 @@ internal static class SyncCommand
         return 0;
     }
 
-    private static int Status()
+    private static int Status(SyncPairStore store)
     {
-        var pairs = SyncPairStore.Load();
+        var pairs = store.Load();
         if (pairs.Count == 0)
         {
-            return List();
+            return List(store);
         }
 
+        var attention = new SyncAttention(store.Options);
         foreach (var pair in pairs)
         {
             Console.WriteLine($"{pair.Id}  {ConsoleSyncObserver.Describe(pair)}");
 
-            if (SyncAttention.GetSummary(pair) is { } problem)
+            if (attention.GetSummary(pair) is { } problem)
             {
                 var problemText = problem.Trim();
                 var prefix = pair.LocalPath + ": ";
                 Console.WriteLine($"    NEEDS ATTENTION: {(problemText.StartsWith(prefix, StringComparison.Ordinal) ? problemText[prefix.Length..] : problemText)}");
             }
 
-            if (!File.Exists(pair.DatabasePath))
+            if (!File.Exists(store.DatabasePath(pair)))
             {
                 Console.WriteLine("    never synced");
                 continue;
             }
 
-            using var state = SyncStateStore.Open(pair.DatabasePath);
+            using var state = SyncStateStore.Open(store.DatabasePath(pair));
             var finished = state.GetMeta("last_pass_finished") is { } text
                 ? DateTimeOffset.Parse(text, CultureInfo.InvariantCulture).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
                 : "never";
@@ -306,7 +309,7 @@ internal static class SyncCommand
                 Console.WriteLine($"    Review with '{AppInfo.CommandName} sync --dry-run {pair.LocalPath}', confirm with '{AppInfo.CommandName} sync --force {pair.LocalPath}'.");
             }
 
-            using var probe = Core.IO.FileLock.TryAcquire(pair.LockPath);
+            using var probe = Core.IO.FileLock.TryAcquire(store.LockPath(pair));
             if (probe is null)
             {
                 Console.WriteLine("    a sync is running now");
@@ -316,9 +319,9 @@ internal static class SyncCommand
         return 0;
     }
 
-    private static IReadOnlyList<SyncPair> SelectPairs(string? idOrPath)
+    private static IReadOnlyList<SyncPair> SelectPairs(SyncPairStore store, string? idOrPath)
     {
-        var pairs = SyncPairStore.Load();
+        var pairs = store.Load();
         if (pairs.Count == 0)
         {
             throw new SyncUsageException($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'.");
@@ -334,13 +337,13 @@ internal static class SyncCommand
             : throw new SyncUsageException($"No sync pair matches '{idOrPath}'. See '{AppInfo.CommandName} sync list'.");
     }
 
-    private static async Task<int> SyncOnceAsync(AuthService auth, string? idOrPath, SyncPassOptions options, bool showProgress, CancellationToken cancellationToken)
+    private static async Task<int> SyncOnceAsync(AuthService auth, SyncPairStore store, string? idOrPath, SyncPassOptions options, bool showProgress, CancellationToken cancellationToken)
     {
-        var pairs = SelectPairs(idOrPath);
-        var reporter = new AttentionReporter(pairs);
+        var pairs = SelectPairs(store, idOrPath);
+        var reporter = new AttentionReporter(pairs, store.Options);
         var context = await ResumeAsync(auth, pairs, reporter, cancellationToken).ConfigureAwait(false);
         var observer = new ConsoleSyncObserver(showProgress, quietWhenUpToDate: false, onPassFinished: reporter.UpdateStatus);
-        var engine = new SyncEngine(DriveBrowser.Create(context).Client, observer, reporter.Attention);
+        var engine = new SyncEngine(DriveBrowser.Create(context).Client, observer, reporter.Attention, store);
 
         var exitCode = 0;
         foreach (var pair in pairs)
@@ -364,10 +367,10 @@ internal static class SyncCommand
         return exitCode;
     }
 
-    private static async Task<int> WatchAsync(AuthService auth, string? idOrPath, bool showProgress, CancellationToken cancellationToken)
+    private static async Task<int> WatchAsync(AuthService auth, SyncPairStore store, string? idOrPath, bool showProgress, CancellationToken cancellationToken)
     {
-        var pairs = SelectPairs(idOrPath);
-        var reporter = new AttentionReporter(pairs);
+        var pairs = SelectPairs(store, idOrPath);
+        var reporter = new AttentionReporter(pairs, store.Options);
 
         AuthenticatedContext context;
         try
@@ -381,7 +384,7 @@ internal static class SyncCommand
         }
 
         var observer = new ConsoleSyncObserver(showProgress, quietWhenUpToDate: true, onPassFinished: reporter.UpdateStatus);
-        var engine = new SyncEngine(DriveBrowser.Create(context).Client, observer, reporter.Attention);
+        var engine = new SyncEngine(DriveBrowser.Create(context).Client, observer, reporter.Attention, store);
         reporter.UpdateStatus();
 
         Console.Error.WriteLine($"{AppInfo.CommandName} {AppInfo.Version}");

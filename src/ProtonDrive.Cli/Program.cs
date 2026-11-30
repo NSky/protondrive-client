@@ -30,8 +30,10 @@ TerminalOutput.Install();
 await using var activityStatus = ActivityStatus.Start(
     showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet") && args.FirstOrDefault() != "mcp");
 
-var sessionStore = new SessionStore(AppInfo.ConfigDirectory);
-var auth = new AuthService(sessionStore);
+// Where this user's data lives, and how the client identifies itself: built once and passed down.
+var options = ProtonDriveOptions.ForThisUser();
+var sessionStore = new SessionStore(options.ConfigDirectory);
+var auth = new AuthService(sessionStore, options);
 var command = args.Length > 0 ? args[0] : "help";
 
 // The progress flags only turn off the status line here; commands without a transfer display ignore them.
@@ -214,25 +216,25 @@ try
             return await McpServerCommand.RunAsync(auth, args[1..], cts.Token);
 
         case "service":
-            return ServiceCommand.Run(args[1..], sessionStore);
+            return ServiceCommand.Run(args[1..], sessionStore, options);
 
         case "session":
             return SessionCommand.Run(commandArgs[1..], sessionStore);
 
         case "version":
         case "--version":
-            Console.WriteLine($"{AppInfo.CommandName} {AppInfo.Version} ({AppInfo.ProtonAppVersion})");
+            Console.WriteLine($"{AppInfo.CommandName} {AppInfo.Version} ({options.AppVersion})");
             return 0;
 
         case "help":
         case "--help":
         case "-h":
-            PrintHelp();
+            PrintHelp(options);
             return 0;
 
         default:
             Console.Error.WriteLine($"Unknown command '{command}'.");
-            PrintHelp();
+            PrintHelp(options);
             return 2;
     }
 }
@@ -304,7 +306,7 @@ static string DescribeApiError(ProtonApiException ex)
     return $"Proton API error {ex.Code}: {ex.Message?.TrimEnd('.')}.{hint}";
 }
 
-static void PrintHelp()
+static void PrintHelp(ProtonDriveOptions options)
 {
     // Bold headings on a terminal; plain text when piped or with NO_COLOR.
     var bold = !Console.IsOutputRedirected
@@ -380,8 +382,8 @@ static void PrintHelp()
           -q, --no-progress           No status line or progress display
 
         {H("Files")}
-          Settings and session: {AppInfo.ConfigDirectory}
-          Sync state:           {AppInfo.StateDirectory}
+          Settings and session: {options.ConfigDirectory}
+          Sync state:           {options.StateDirectory}
 
         {H("Notice")}
         {notice}

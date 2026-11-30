@@ -52,6 +52,12 @@ services know nothing about sync settings: the move and delete notes take `Synce
 (`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit code. `info` and `ls` print
 directly; they only read.
 
+The libraries take their folders and identity from `ProtonDriveOptions` (Core): the config folder (session,
+`sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
+`Program.cs` builds it once with `ProtonDriveOptions.ForThisUser()` and passes it down; `AuthenticatedContext.Options`
+and `SyncPairStore.Options` carry it on. Library code must not read `AppInfo`'s paths or identity directly, so
+another app (or a test, on temporary folders) can keep its data elsewhere.
+
 Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
 shared by the whole process, so they must not run in parallel.
 

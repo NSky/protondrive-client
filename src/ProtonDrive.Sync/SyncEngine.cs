@@ -24,7 +24,7 @@ internal sealed record SyncPassOptions
 /// Runs sync passes for one pair: refresh the remote tree from events, scan the local folder, plan, check, execute.
 /// A one-shot <c>sync</c> runs a pass; watch mode runs passes when something changes.
 /// </summary>
-internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observer, SyncAttention attention)
+internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observer, SyncAttention attention, SyncPairStore pairs)
 {
     /// <summary>Failures in a row (network, server) before the user is alerted; single failures are usually transient.</summary>
     private const int FailuresBeforeAttention = 3;
@@ -52,7 +52,7 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
 
     public async Task<SyncPassResult> RunAsync(SyncPair pair, SyncPassOptions options, CancellationToken cancellationToken)
     {
-        using var pairLock = FileLock.TryAcquire(pair.LockPath);
+        using var pairLock = FileLock.TryAcquire(pairs.LockPath(pair));
         if (pairLock is null)
         {
             var busy = new SyncPassResult(SyncPassOutcome.Busy, Message: "another process is syncing this folder");
@@ -60,7 +60,7 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
             return busy;
         }
 
-        using var state = SyncStateStore.Open(pair.DatabasePath);
+        using var state = SyncStateStore.Open(pairs.DatabasePath(pair));
 
         try
         {

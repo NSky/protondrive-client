@@ -29,7 +29,7 @@ internal static class DeleteCommand
             CanAsk: !Console.IsInputRedirected && !Console.IsErrorRedirected,
             Ask: ConsolePrompt.ReadLine);
 
-        return RunAsync(service, pathArguments, recursive, permanent, assumeYes, prompt, LoadSyncedFolders, cancellationToken);
+        return RunAsync(service, pathArguments, recursive, permanent, assumeYes, prompt, () => LoadSyncedFolders(context.Options), cancellationToken);
     }
 
     /// <summary>How to ask for confirmation: whether there is a terminal to ask on, and the question asked there.</summary>
@@ -136,11 +136,11 @@ internal static class DeleteCommand
     }
 
     /// <summary>The synced folders, for the notes; none when the settings cannot be read (the deletion does not depend on them).</summary>
-    private static IReadOnlyList<SyncedFolder> LoadSyncedFolders()
+    private static IReadOnlyList<SyncedFolder> LoadSyncedFolders(ProtonDriveOptions options)
     {
         try
         {
-            return [.. SyncPairStore.Load().Select(p => p.ToSyncedFolder())];
+            return [.. new SyncPairStore(options).Load().Select(p => p.ToSyncedFolder())];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
         {

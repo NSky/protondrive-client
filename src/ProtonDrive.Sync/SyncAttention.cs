@@ -52,12 +52,12 @@ internal sealed record AttentionNotice(AttentionKind Kind, string Summary, strin
 /// </list>
 /// Everything is removed as soon as the problem is resolved.
 /// </summary>
-internal sealed class SyncAttention(Action<SyncPair, AttentionNotice?>? changed = null)
+internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair, AttentionNotice?>? changed = null)
 {
     /// <summary>The notice file at the root of a synced folder. Upper case so it stands out; never synced.</summary>
     public const string NoticeFileName = "PROTONDRIVE-SYNC-NEEDS-ATTENTION.txt";
 
-    public static string SummaryDirectory => Path.Combine(AppInfo.StateDirectory, "attention");
+    public string SummaryDirectory => options.AttentionDirectory;
 
     public static AttentionNotice SessionEndedNotice { get; } = new(
         AttentionKind.SessionEnded,
@@ -70,7 +70,7 @@ internal sealed class SyncAttention(Action<SyncPair, AttentionNotice?>? changed 
           {AppInfo.CommandName} service enable
         """);
 
-    public static string SummaryPath(SyncPair pair) => Path.Combine(SummaryDirectory, pair.Id);
+    public string SummaryPath(SyncPair pair) => Path.Combine(SummaryDirectory, pair.Id);
 
     public static string NoticePath(SyncPair pair) => Path.Combine(pair.LocalPath, NoticeFileName);
 
@@ -92,7 +92,7 @@ internal sealed class SyncAttention(Action<SyncPair, AttentionNotice?>? changed 
     };
 
     /// <summary>The current summary line of a folder, or <see langword="null"/> if it is fine.</summary>
-    public static string? GetSummary(SyncPair pair)
+    public string? GetSummary(SyncPair pair)
     {
         try
         {
