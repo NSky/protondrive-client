@@ -3,6 +3,7 @@ using NSkyLabs.ProtonDrive.Cli.Mcp;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
+[Collection(ConsoleCollection.Name)]
 public sealed class McpServerTests : IDisposable
 {
     private readonly string _temp = Directory.CreateTempSubdirectory("protondrive-mcp-tests-").FullName;

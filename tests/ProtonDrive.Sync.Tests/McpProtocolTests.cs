@@ -7,6 +7,7 @@ using NSkyLabs.ProtonDrive.Cli.Mcp;
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
 /// <summary>Talks JSON-RPC to the real server over pipes, as an MCP client would over stdio.</summary>
+[Collection(ConsoleCollection.Name)]
 public sealed class McpProtocolTests
 {
     [Fact]

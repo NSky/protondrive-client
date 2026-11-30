@@ -40,12 +40,15 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 
-File commands are moving to services that print nothing, one command at a time: `MoveService` and `DeleteService`
-(`Cli/Drive/`) so far. Each has `PlanAsync`, which checks every path and changes nothing, `ExecuteAsync`, which
-refuses a plan with problems, and `GetSyncNotes`, which explains what the next sync does. They reach Proton Drive
-through small interfaces (`IMoveDrive`, `IDeleteDrive`), implemented by `SdkDrive` in the app and by `FakeDrive`, an
-in-memory tree, in the tests. The commands (`MoveCommand`, `RenameCommand`, `DeleteCommand`) only print, ask for
-confirmation and pick the exit code. `upload` and `download` still print directly.
+File commands are moving to services that print nothing, one command at a time: `MoveService`, `DeleteService` and
+`UploadService` (`Cli/Drive/`) so far. Each plans first, checking every path and name without changing anything,
+and its `ExecuteAsync` refuses a plan with problems. They reach Proton Drive through small interfaces (`IMoveDrive`,
+`IDeleteDrive`, `IUploadDrive`), implemented by `SdkDrive` in the app (which also holds the SDK's upload retry loop)
+and by `FakeDrive`, an in-memory tree, in the tests. The commands only print, ask for confirmation, show progress
+(`IUploadObserver` feeds `TransferProgress`) and pick the exit code. `download` still prints directly.
+
+Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
+shared by the whole process, so they must not run in parallel.
 
 **One sync pass** (`SyncEngine.RunPassAsync`):
 

@@ -8,6 +8,7 @@ using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
+[Collection(ConsoleCollection.Name)]
 public sealed class MoveServiceTests
 {
     private readonly FakeDrive _drive = new();

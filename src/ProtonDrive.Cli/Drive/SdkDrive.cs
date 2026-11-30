@@ -1,11 +1,17 @@
+using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 
 namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
-/// <summary>The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>), backed by the SDK.</summary>
-internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive
+/// <summary>
+/// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>),
+/// backed by the SDK.
+/// </summary>
+internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive
 {
+    private const int MaxAttemptsPerFile = 4;
+
     public Task<Node> ResolveAsync(RemotePath path, List<Node> ancestors, CancellationToken cancellationToken) =>
         browser.ResolveAsync(path, cancellationToken, ancestors);
 
@@ -20,4 +26,52 @@ internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive
 
     public IAsyncEnumerable<NodeActionResult> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken) =>
         browser.Client.DeleteNodesAsync(uids, cancellationToken);
+
+    public async Task<NodeUid> CreateFolderAsync(NodeUid parentUid, string name, DateTimeOffset? lastModificationTime, CancellationToken cancellationToken)
+    {
+        var created = await browser.Client.CreateFolderAsync(parentUid, name, lastModificationTime, cancellationToken).ConfigureAwait(false);
+        return created.Uid;
+    }
+
+    public async Task UploadFileAsync(UploadFileRequest request, CancellationToken cancellationToken)
+    {
+        var metadata = new FileUploadMetadata { LastModificationTime = request.LastModificationTime };
+
+        using var uploader = await browser.Client.GetFileUploaderAsync(
+                request.ParentUid,
+                request.Name,
+                request.MediaType,
+                request.File.Length,
+                metadata,
+                overrideExistingDraftByOtherClient: false,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var controller = uploader.UploadFromFile(
+            request.File.FullName,
+            thumbnails: [],
+            (uploaded, _) => request.OnProgress(uploaded),
+            expectedSha1Provider: null,
+            cancellationToken);
+
+        await using (controller.ConfigureAwait(false))
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await controller.Completion.ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception ex) when (controller.IsPaused && attempt < MaxAttemptsPerFile && !cancellationToken.IsCancellationRequested)
+                {
+                    // The SDK pauses uploads that failed in a resumable way (e.g. a network error).
+                    var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                    request.OnRetry(delay, ex);
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                    controller.Resume();
+                }
+            }
+        }
+    }
 }

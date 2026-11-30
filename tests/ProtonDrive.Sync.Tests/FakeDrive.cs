@@ -13,13 +13,14 @@ namespace NSkyLabs.ProtonDrive.Sync.Tests;
 /// through become the ancestors, trashed items are invisible), and moves, trashing and deletions change the tree.
 /// Results come back in reverse order, so callers must match them by node, not by position.
 /// </summary>
-internal sealed class FakeDrive : IMoveDrive, IDeleteDrive
+internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive
 {
     private readonly Dictionary<NodeUid, Node> _nodes = [];
     private int _next;
 
     public FakeDrive()
     {
+        _next = -1;
         RootUid = NewUid();
         _nodes[RootUid] = new FolderNode { Uid = RootUid, ParentUid = null, Name = "root", CreationTime = DateTime.UtcNow, NameAuthor = default(Author), KeyAuthor = default(Author), OwnedBy = new OwnedBy(), IsShared = false, IsSharedByUrl = false, DirectRole = MemberRole.Inherited, Errors = [] };
     }
@@ -43,6 +44,28 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive
     public HashSet<NodeUid> SkipTrashResultUids { get; } = [];
 
     public HashSet<NodeUid> FailDeleteUids { get; } = [];
+
+    /// <summary>Folders created, in order: (parent, name, modification time).</summary>
+    public List<(NodeUid Parent, string Name, DateTimeOffset? Modified)> CreatedFolders { get; } = [];
+
+    /// <summary>Files uploaded: the request, by remote name.</summary>
+    public List<UploadFileRequest> Uploads { get; } = [];
+
+    /// <summary>Called with the parent and name just before a folder is created or a file uploaded, to change the tree meanwhile.</summary>
+    public Action<NodeUid, string>? BeforeCreate { get; set; }
+
+    /// <summary>Uploads of files with these names fail.</summary>
+    public HashSet<string> FailUploadNames { get; } = [];
+
+    /// <summary>Uploads of files with these names are paused once and retried.</summary>
+    public HashSet<string> RetryUploadNames { get; } = [];
+
+    /// <summary>How long each upload takes, to see how many run at once.</summary>
+    public TimeSpan UploadDelay { get; set; }
+
+    public int MaxConcurrentUploads { get; private set; }
+
+    private int _concurrentUploads;
 
     /// <summary>This node is found by name, but the copy returned from a lookup has an undecryptable name.</summary>
     public NodeUid? UndecryptableOnResolve { get; set; }
@@ -167,6 +190,69 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive
         }
     }
 
+    public Task<NodeUid> CreateFolderAsync(NodeUid parentUid, string name, DateTimeOffset? lastModificationTime, CancellationToken cancellationToken)
+    {
+        lock (_nodes)
+        {
+            BeforeCreate?.Invoke(parentUid, name);
+            ThrowIfTaken(parentUid, name);
+            CreatedFolders.Add((parentUid, name, lastModificationTime));
+            return Task.FromResult(AddNode(parentUid, name, isFolder: true).Uid);
+        }
+    }
+
+    public async Task UploadFileAsync(UploadFileRequest request, CancellationToken cancellationToken)
+    {
+        var running = Interlocked.Increment(ref _concurrentUploads);
+        lock (_nodes)
+        {
+            MaxConcurrentUploads = Math.Max(MaxConcurrentUploads, running);
+        }
+
+        try
+        {
+            if (UploadDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(UploadDelay, cancellationToken);
+            }
+
+            if (RetryUploadNames.Contains(request.Name))
+            {
+                request.OnRetry(TimeSpan.FromSeconds(2), new IOException("connection reset"));
+            }
+
+            if (FailUploadNames.Contains(request.Name))
+            {
+                throw new IOException("upload broke");
+            }
+
+            lock (_nodes)
+            {
+                BeforeCreate?.Invoke(request.ParentUid, request.Name);
+                ThrowIfTaken(request.ParentUid, request.Name);
+                request.OnProgress(request.File.Length);
+                Uploads.Add(request);
+                AddNode(request.ParentUid, request.Name, isFolder: false);
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _concurrentUploads);
+        }
+    }
+
+    /// <summary>Like Proton Drive: a name taken by an item outside the trash cannot be created again.</summary>
+    private void ThrowIfTaken(NodeUid parentUid, string name)
+    {
+        if (Children(parentUid).Any(c => c.Name.TryGetValue(out var existing) && existing == name))
+        {
+            throw new NodeWithSameNameExistsException();
+        }
+    }
+
+    /// <summary>Adds an item directly under a folder, as if created on another device.</summary>
+    public Node AddNode(NodeUid parentUid, string name, bool isFolder) => Create(parentUid, name, isFolder, trashed: false, decryptable: true);
+
     private void RemoveWithChildren(NodeUid uid)
     {
         foreach (var child in _nodes.Values.Where(n => n.ParentUid == uid).Select(n => n.Uid).ToList())
@@ -200,8 +286,13 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive
     {
         var remote = RemotePath.Parse(path);
         var parent = Find(MoveService.Parent(remote)) ?? throw new InvalidOperationException($"No parent for {path}.");
+        return Create(parent, remote.Segments[^1], isFolder, trashed, decryptable);
+    }
+
+    private Node Create(NodeUid parent, string plainName, bool isFolder, bool trashed, bool decryptable)
+    {
         var uid = NewUid();
-        Result<string, ProtonDriveError> name = decryptable ? remote.Segments[^1] : new ProtonDriveError("bad key");
+        Result<string, ProtonDriveError> name = decryptable ? plainName : new ProtonDriveError("bad key");
         DateTime? trashTime = trashed ? DateTime.UtcNow : null;
 
         Node node = isFolder
@@ -218,5 +309,5 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive
         return node;
     }
 
-    private NodeUid NewUid() => NodeUid.Parse($"vol~n{_next++}");
+    private NodeUid NewUid() => NodeUid.Parse($"vol~n{Interlocked.Increment(ref _next)}");
 }

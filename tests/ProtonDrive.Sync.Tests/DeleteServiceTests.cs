@@ -4,6 +4,7 @@ using NSkyLabs.ProtonDrive.Core.Drive;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
+[Collection(ConsoleCollection.Name)]
 public sealed class DeleteServiceTests
 {
     private readonly FakeDrive _drive = new();
