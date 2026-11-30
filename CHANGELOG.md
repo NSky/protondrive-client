@@ -11,6 +11,10 @@ All notable changes to protondrive-client are listed here, newest first. The for
   derivatives (`.deb`) and for Fedora, openSUSE, RHEL and derivatives (`.rpm`), for x86-64 and ARM64. Open one with
   your software installer, or use `apt install ./…` or `dnf install ./…`. They install the same files as
   `install.sh --prefix /usr`, and are checked against `SHA256SUMS` like the archives.
+- **`info` shows everything about a file or folder.** `protondrive info <path>...` (also `stat`) prints the size,
+  modification, upload and creation times, the storage used by this and all versions, the SHA-1, thumbnails, extra
+  metadata, the owner and sharing, who signed the name, keys and content (and whether the signatures verify), and
+  the IDs. For a folder it counts the folders and files directly inside.
 
 ## [0.2.11] - 2026-11-29
 

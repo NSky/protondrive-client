@@ -93,6 +93,20 @@ try
             return await ListCommand.RunAsync(context, commandArgs.Length > 1 ? commandArgs[1] : null, cts.Token);
         }
 
+        case "info":
+        case "stat":
+        {
+            var positional = commandArgs.Skip(1).Where(a => !a.StartsWith('-')).ToArray();
+            if (positional.Length == 0 || commandArgs.Skip(1).Any(a => a.StartsWith('-')))
+            {
+                Console.Error.WriteLine(InfoCommand.Usage);
+                return 2;
+            }
+
+            var context = await auth.ResumeAsync(cts.Token);
+            return await InfoCommand.RunAsync(context, positional, cts.Token);
+        }
+
         case "download":
         case "get":
         {
@@ -296,6 +310,8 @@ static void PrintHelp()
 
         {H("Files on Proton Drive")}
           ls [path]                   List a folder, one level (default: the root; also: list)
+          info <path>...              Show everything known about a file or folder: size, dates,
+                                      checksum, sharing, signatures and IDs (also: stat)
           download <path> <folder>    Download a file, or a folder's contents, into a local folder;
                                       the folder must be empty or not exist yet (also: get)
           upload <local-path> [path]  Upload a file or folder into an existing folder (default: the root);

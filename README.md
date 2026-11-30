@@ -256,6 +256,7 @@ All namespaces start with `NSkyLabs.ProtonDrive`.
 | `logout` | End the session on the server and delete the local session |
 | `session status`, `session encrypt`, `session decrypt` | Show how the saved login is stored; encrypt it with systemd-creds, or store it as a plain file again |
 | `ls [path]` | List one level of a folder in My files (default: the root) |
+| `info <remote-path>...` | Show everything Proton Drive knows about a file or folder (also: `stat`) |
 | `download <remote-path> <local-folder> [--no-progress]` | Download a file or a folder |
 | `upload <local-path> [remote-folder] [--no-progress]` | Upload a file or a folder |
 | `mkdir <remote-path>... [-p]` | Create folders; `-p` also creates missing parent folders |
@@ -282,6 +283,41 @@ It appears only once a step takes longer than a moment, and disappears when the 
 transfer display takes over. `--no-progress` (or `-q`) turns it off. When stderr is not a terminal (scripts, the
 systemd journal), a step that runs longer than 30 seconds prints a line every 30 seconds instead, e.g.
 `Still listing the remote folder on Proton Drive: 48,210 items (3:00) · Photos/2019`.
+
+`info` shows one block per path:
+
+```text
+Path:              /Documents/report.pdf
+Name:              report.pdf
+Type:              File (application/pdf)
+Size:              1.2 MB (1,234,567 bytes)
+Modified:          2026-11-20 14:03:11 +01:00
+Uploaded:          2026-11-20 14:05:42 +01:00
+Created:           2026-03-02 09:12:00 +01:00
+Storage used:      1.2 MB (1,236,992 bytes) for this version, 3.6 MB (3,710,976 bytes) for all versions (encrypted)
+SHA-1:             3f786850e387550fdab836ed7e6dc881de23001b (checked by Proton Drive)
+Thumbnails:        thumbnail, preview
+Owner:             you@proton.me
+Sharing:           not shared
+Your access:       inherited from the folder above (or yours, in your own files)
+Name signed by:    you@proton.me (verified)
+Keys signed by:    you@proton.me (verified)
+Content signed by: you@proton.me (verified)
+ID:                …
+Parent ID:         …
+Version ID:        …
+```
+
+- For a **file**: size, modification time, SHA-1 and any extra metadata (such as image dimensions or a camera
+  model, indented below `Thumbnails`) are what the uploading app recorded inside the encrypted file metadata.
+  Proton Drive keeps older versions, so storage for all versions can be larger than the file.
+- For a **folder**: how many folders and files it holds directly, and their total size, not counting
+  subfolders' contents (folders have no size or modification time of their own on Proton Drive).
+- Items shared with you show who shared them, when, and with which role.
+- A signature that does not verify is shown as `NOT VERIFIED: claims to be <address> (<reason>)`: the item may
+  have been changed by someone other than its claimed author. Lines starting with `Problem:` are other errors the
+  SDK reported while decrypting the item.
+- With several paths, a missing one is reported and the rest are still shown (exit code 1).
 
 `download`:
 
