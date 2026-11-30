@@ -5,7 +5,7 @@ namespace NSkyLabs.ProtonDrive.Cli.Drive;
 /// </summary>
 /// <remarks>
 /// Proton Drive renames by moving the item within its folder under the new name, as the sync does. This runs
-/// <see cref="MoveCommand"/> in rename mode, so the same checks apply: nothing is ever overwritten, and a name that
+/// <see cref="MoveService"/> in rename mode, so the same checks apply: nothing is ever overwritten, and a name that
 /// is taken (also by a folder) is refused rather than moving the item into that folder.
 /// </remarks>
 internal static class RenameCommand
@@ -27,7 +27,7 @@ internal static class RenameCommand
             return Task.FromResult(2);
         }
 
-        return MoveCommand.RunAsync(context, [path.ToString(), NewPath(path, newName).ToString()], MoveCommand.Mode.Rename, cancellationToken);
+        return MoveCommand.RunAsync(context, [path.ToString(), NewPath(path, newName).ToString()], MoveMode.Rename, cancellationToken);
     }
 
     /// <summary>Why <paramref name="name"/> cannot be a new name, or null when it can.</summary>

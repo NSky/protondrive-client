@@ -40,6 +40,12 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 
+File commands are moving to services that print nothing, one command at a time. `MoveService` (`Cli/Drive/`) is the
+first: `PlanAsync` checks every path and name and changes nothing, `ExecuteAsync` moves, and `GetSyncNotes` explains
+what the next sync does. It talks to Proton Drive through `IMoveDrive`, so tests run it on an in-memory tree
+(`MoveServiceTests`). `MoveCommand` and `RenameCommand` only print its results. The other commands still print
+directly.
+
 **One sync pass** (`SyncEngine.RunPassAsync`):
 
 1. `RemoteTree` reads the remote side: a full listing on the first pass, then only the Drive events feed since

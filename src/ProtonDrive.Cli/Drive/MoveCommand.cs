@@ -1,277 +1,93 @@
-using NSkyLabs.ProtonDrive.Core.Auth;
-using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Sync;
-using Proton.Drive.Sdk.Nodes;
-using Proton.Drive.Sdk.Nodes.Move;
-using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
 /// <summary>
 /// <c>move &lt;source&gt;... &lt;destination&gt;</c>: moves or renames files and folders on Proton Drive, like <c>mv</c>.
+/// The rules and checks are in <see cref="MoveService"/>; this prints its plan and results.
 /// </summary>
-/// <remarks>
-/// <para>If the destination is an existing folder, the sources are moved into it and keep their names. Otherwise there
-/// must be one source, and the destination is its new path: the parent folder must exist, and the last part is the
-/// new name (a rename when the parent is the same).</para>
-/// <para>Nothing is ever overwritten. Every path and every target name is checked first; if anything is wrong (a
-/// missing source, a name already taken, a folder moved into itself), nothing is moved.</para>
-/// </remarks>
 internal static class MoveCommand
 {
     public static string Usage => $"Usage: {AppInfo.CommandName} move <source>... <destination>";
 
-    /// <summary>The words used in messages, and whether the destination is always the new path.</summary>
-    /// <param name="DestinationIsNewPath">
-    /// True for <c>rename</c>: the destination is never a folder to move into, even when a folder of that name exists.
-    /// </param>
-    internal sealed record Mode(string Verb, string Past, string Progressive, bool DestinationIsNewPath)
-    {
-        public static Mode Move { get; } = new("move", "moved", "Moving", DestinationIsNewPath: false);
-
-        public static Mode Rename { get; } = new("rename", "renamed", "Renaming", DestinationIsNewPath: true);
-
-        public string PastCapitalized => char.ToUpperInvariant(Past[0]) + Past[1..];
-    }
-
     public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
-        return RunAsync(context, arguments, Mode.Move, cancellationToken);
+        return RunAsync(context, arguments, MoveMode.Move, cancellationToken);
     }
 
-    public static async Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, Mode mode, CancellationToken cancellationToken)
+    public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, MoveMode mode, CancellationToken cancellationToken)
     {
-        var sources = arguments.Take(arguments.Count - 1).Select(RemotePath.Parse).DistinctBy(p => p.ToString(), StringComparer.Ordinal).ToList();
-        var destinationPath = RemotePath.Parse(arguments[^1]);
+        var service = new MoveService(new SdkMoveDrive(DriveBrowser.Create(context)));
+        return RunAsync(service, arguments, mode, LoadSyncPairs, cancellationToken);
+    }
 
-        if (sources.FirstOrDefault(p => p.IsRoot) is not null)
-        {
-            Console.Error.WriteLine($"The root of My files cannot be {mode.Past}.");
-            return 2;
-        }
+    /// <summary>The command with its Proton Drive and sync settings given, so tests can run it on an in-memory tree.</summary>
+    internal static async Task<int> RunAsync(
+        MoveService service,
+        IReadOnlyList<string> arguments,
+        MoveMode mode,
+        Func<IReadOnlyList<SyncPair>> syncPairs,
+        CancellationToken cancellationToken)
+    {
+        var sources = arguments.Take(arguments.Count - 1).Select(RemotePath.Parse).ToList();
+        var destination = RemotePath.Parse(arguments[^1]);
 
-        var browser = DriveBrowser.Create(context);
-
-        // The destination: an existing folder to move into, or (one source) a new path.
-        var destinationAncestors = new List<Node>();
-        FolderNode targetFolder;
-        string? newName = null;
-        RemotePath targetFolderPath;
-
-        var destination = mode.DestinationIsNewPath
-            ? null
-            : await TryResolveAsync(browser, destinationPath, destinationAncestors, cancellationToken).ConfigureAwait(false);
-        if (destination is FolderNode folder)
+        var plan = await service.PlanAsync(sources, destination, mode, cancellationToken).ConfigureAwait(false);
+        if (plan.Problems.Count > 0)
         {
-            targetFolder = folder;
-            targetFolderPath = destinationPath;
-            destinationAncestors.Add(folder);
-        }
-        else if (destination is not null)
-        {
-            Console.Error.WriteLine($"{destinationPath} already exists and is not a folder. Nothing was moved; nothing is ever overwritten.");
-            return 1;
-        }
-        else if (sources.Count > 1)
-        {
-            Console.Error.WriteLine($"{destinationPath} does not exist. To move several items, the destination must be an existing folder.");
-            return 1;
-        }
-        else
-        {
-            targetFolderPath = Parent(destinationPath);
-            destinationAncestors.Clear();
-            var parent = await TryResolveAsync(browser, targetFolderPath, destinationAncestors, cancellationToken).ConfigureAwait(false);
-            if (parent is not FolderNode parentFolder)
+            foreach (var problem in plan.Problems)
             {
-                Console.Error.WriteLine(parent is null
-                    ? $"{targetFolderPath} does not exist. Create the folder first."
-                    : $"{targetFolderPath} is not a folder.");
-                return 1;
+                Console.Error.WriteLine(problem.Message);
             }
 
-            targetFolder = parentFolder;
-            newName = destinationPath.Segments[^1];
-            destinationAncestors.Add(parentFolder);
-        }
-
-        // The sources.
-        var items = new List<Item>();
-        foreach (var source in sources)
-        {
-            var ancestors = new List<Node>();
-            var node = await browser.ResolveAsync(source, cancellationToken, ancestors).ConfigureAwait(false);
-            if (!node.Name.TryGetValue(out var name))
+            if (plan.Problems.Any(p => p.Kind == MoveProblemKind.Usage))
             {
-                Console.Error.WriteLine($"{source}: the name cannot be decrypted, so it cannot be {mode.Past}. Nothing was {mode.Past}.");
-                return 1;
-            }
-
-            items.Add(new Item(source, node, name, newName ?? name, ancestors.Select(a => a.Uid.ToString()).ToHashSet(StringComparer.Ordinal)));
-        }
-
-        // Check everything before moving anything.
-        var problems = await FindProblemsAsync(browser, items, targetFolder, targetFolderPath, destinationAncestors, cancellationToken).ConfigureAwait(false);
-        if (problems.Count > 0)
-        {
-            foreach (var problem in problems)
-            {
-                Console.Error.WriteLine(problem);
+                return 2;
             }
 
             Console.Error.WriteLine($"Nothing was {mode.Past}.");
             return 1;
         }
 
-        var destinationAncestorUids = destinationAncestors.Select(a => a.Uid.ToString()).ToHashSet(StringComparer.Ordinal);
-        foreach (var note in GetSyncNotes(items, destinationAncestorUids, mode))
+        foreach (var note in MoveService.GetSyncNotes(plan, syncPairs()))
         {
             Console.Error.WriteLine(note);
         }
 
-        var failed = 0;
-        var byUid = items.ToDictionary(i => i.Node.Uid.ToString(), StringComparer.Ordinal);
-        using (var activity = Activity.Begin($"{mode.Progressive} on Proton Drive", "items"))
+        void Show(MoveItemResult result)
         {
-            activity.SetTotal(items.Count);
-            var requests = items.Select(i => new NodeMoveItem(i.Node.Uid, i.Node.ParentUid!.Value, i.Name, i.TargetName));
-
-            await foreach (var result in browser.Client.MoveNodesAsync(requests, targetFolder.Uid, cancellationToken).ConfigureAwait(false))
+            if (result.Moved)
             {
-                activity.Increment();
-                var item = byUid[result.NodeUid.ToString()];
-                var target = Combine(targetFolderPath, item.TargetName);
-
-                if (result.Result.TryGetError(out var error))
-                {
-                    failed++;
-                    Console.Error.WriteLine($"Could not {mode.Verb} {item.Path} to {target}: {error.Message}");
-                }
-                else
-                {
-                    Console.WriteLine($"{mode.PastCapitalized} {item.Path} -> {target}");
-                }
+                Console.WriteLine($"{mode.PastCapitalized} {result.Item.Source} -> {result.Item.Target}");
+            }
+            else
+            {
+                Console.Error.WriteLine($"Could not {mode.Verb} {result.Item.Source} to {result.Item.Target}: {result.Error}");
             }
         }
 
+        var results = await service.ExecuteAsync(plan, Show, cancellationToken).ConfigureAwait(false);
+
+        var failed = results.Count(r => !r.Moved);
         if (failed > 0)
         {
-            Console.Error.WriteLine($"{failed} of {items.Count} could not be {mode.Past}.");
+            Console.Error.WriteLine($"{failed} of {results.Count} could not be {mode.Past}.");
             return 1;
         }
 
         return 0;
     }
 
-    private static async Task<List<string>> FindProblemsAsync(
-        DriveBrowser browser,
-        List<Item> items,
-        FolderNode targetFolder,
-        RemotePath targetFolderPath,
-        List<Node> destinationAncestors,
-        CancellationToken cancellationToken)
+    /// <summary>The synced folders, for the notes; none when the settings cannot be read (the move does not depend on them).</summary>
+    private static IReadOnlyList<SyncPair> LoadSyncPairs()
     {
-        var problems = new List<string>();
-        var destinationChain = destinationAncestors.Select(a => a.Uid.ToString()).ToHashSet(StringComparer.Ordinal);
-
-        // Names in the target folder. Items in the trash are left out: they do not hold their names.
-        var taken = new Dictionary<string, Node>(StringComparer.Ordinal);
-        await foreach (var child in browser.ListChildrenAsync(targetFolder, cancellationToken).ConfigureAwait(false))
-        {
-            if (child.Name.TryGetValue(out var name))
-            {
-                taken[name] = child;
-            }
-        }
-
-        foreach (var item in items)
-        {
-            var target = Combine(targetFolderPath, item.TargetName);
-            var uid = item.Node.Uid.ToString();
-
-            if (item.Node is FolderNode && destinationChain.Contains(uid))
-            {
-                problems.Add($"{item.Path} cannot be moved into itself ({target}).");
-            }
-            else if (taken.TryGetValue(item.TargetName, out var existing))
-            {
-                if (existing.Uid == item.Node.Uid)
-                {
-                    problems.Add($"{item.Path} is already {target}.");
-                }
-                else
-                {
-                    var kind = existing is FolderNode ? "a folder" : "a file";
-                    problems.Add($"{target} already exists ({kind}).");
-                }
-            }
-        }
-
-        foreach (var duplicate in items.GroupBy(i => i.TargetName, StringComparer.Ordinal).Where(g => g.Count() > 1))
-        {
-            problems.Add($"{string.Join(", ", duplicate.Select(i => i.Path))} would all become {Combine(targetFolderPath, duplicate.Key)}.");
-        }
-
-        return problems;
-    }
-
-    /// <summary>Explains what the move means for the user's synced folders.</summary>
-    private static IEnumerable<string> GetSyncNotes(List<Item> items, HashSet<string> destinationChain, Mode mode)
-    {
-        IReadOnlyList<SyncPair> pairs;
         try
         {
-            pairs = SyncPairStore.Load();
+            return SyncPairStore.Load();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
         {
-            yield break;
-        }
-
-        foreach (var pair in pairs)
-        {
-            foreach (var item in items)
-            {
-                var isRoot = item.Node.Uid.ToString() == pair.RemoteRootUid;
-                var fromInside = item.AncestorUids.Contains(pair.RemoteRootUid);
-                var toInside = destinationChain.Contains(pair.RemoteRootUid);
-
-                if (isRoot)
-                {
-                    yield return $"Note: {item.Path} is synced with {pair.LocalPath}; it stays synced after the {mode.Verb}.";
-                }
-                else if (fromInside && toInside)
-                {
-                    yield return $"Note: {item.Path} is in the folder synced with {pair.LocalPath}; the next sync {(mode == Mode.Rename ? "renames" : "moves")} the local copy too.";
-                }
-                else if (fromInside)
-                {
-                    yield return $"Note: {item.Path} leaves the folder synced with {pair.LocalPath}; the next sync moves the local copy to "
-                        + "that folder's local trash (.protondrive/trash).";
-                }
-                else if (toInside)
-                {
-                    yield return $"Note: {item.Path} moves into the folder synced with {pair.LocalPath}; the next sync downloads it there.";
-                }
-            }
+            return [];
         }
     }
-
-    private static async Task<Node?> TryResolveAsync(DriveBrowser browser, RemotePath path, List<Node> ancestors, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await browser.ResolveAsync(path, cancellationToken, ancestors).ConfigureAwait(false);
-        }
-        catch (RemotePathNotFoundException)
-        {
-            return null;
-        }
-    }
-
-    private static RemotePath Parent(RemotePath path) => RemotePath.Parse(string.Join('/', path.Segments.Take(path.Segments.Count - 1)));
-
-    private static string Combine(RemotePath folder, string name) => folder.IsRoot ? "/" + name : $"{folder}/{name}";
-
-    private sealed record Item(RemotePath Path, Node Node, string Name, string TargetName, HashSet<string> AncestorUids);
 }

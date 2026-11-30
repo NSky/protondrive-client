@@ -3,7 +3,7 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.14] - Unreleased
+## [0.3.0] - Unreleased
 
 ### Added
 
@@ -14,6 +14,13 @@ All notable changes to protondrive-client are listed here, newest first. The for
   commands: nothing is overwritten and nothing is deleted permanently. `--read-only`, `--root <path>` and
   `--no-content` limit what it can see and do. Contents that a tool returns reach the AI client, and with a cloud
   model its provider; see the README.
+
+### Changed
+
+- **`move` and `rename` report every missing source at once.** Before, the first missing path stopped the command
+  with only that error; now all of them are listed, followed by `Nothing was moved.`, like the other problems that
+  are checked before anything moves. The rules themselves are unchanged: nothing is overwritten, and nothing moves
+  unless every item can.
 
 ## [0.2.13] - 2026-11-29
 

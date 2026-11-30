@@ -40,8 +40,8 @@ public sealed class RenameCommandTests
     [Fact]
     public void Rename_mode_never_moves_into_an_existing_folder()
     {
-        Assert.True(MoveCommand.Mode.Rename.DestinationIsNewPath);
-        Assert.False(MoveCommand.Mode.Move.DestinationIsNewPath);
-        Assert.Equal("Renamed", MoveCommand.Mode.Rename.PastCapitalized);
+        Assert.True(MoveMode.Rename.DestinationIsNewPath);
+        Assert.False(MoveMode.Move.DestinationIsNewPath);
+        Assert.Equal("Renamed", MoveMode.Rename.PastCapitalized);
     }
 }
