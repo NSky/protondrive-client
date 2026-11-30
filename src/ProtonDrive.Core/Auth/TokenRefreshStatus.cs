@@ -1,22 +1,23 @@
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>
-/// Why the last access-token refresh in this process failed, if it did.
+/// Why the last access-token refresh of one session failed, if it did.
 /// </summary>
 /// <remarks>
 /// When a refresh fails for any reason other than an invalid refresh token (a network error, a timeout, a server
 /// error), the SDK swallows the error and retries the request with the expired token, which then fails with a bare
 /// "401 (Unauthorized)". <see cref="ProtonHttpHandler"/> sees every refresh request, so it records the real reason
-/// here, and the error message can name it.
+/// here, and the error message can name it. Each session has its own (see <see cref="AuthenticatedContext.TokenRefresh"/>),
+/// so two sessions in one process do not mix up their reasons.
 /// </remarks>
-internal static class TokenRefreshStatus
+internal sealed class TokenRefreshStatus
 {
-    private static string? s_lastFailure;
+    private string? _lastFailure;
 
     /// <summary>The reason the most recent refresh failed, or null when it succeeded (or none has run).</summary>
-    public static string? LastFailure => Volatile.Read(ref s_lastFailure);
+    public string? LastFailure => Volatile.Read(ref _lastFailure);
 
-    public static void RecordFailure(string reason) => Volatile.Write(ref s_lastFailure, reason);
+    public void RecordFailure(string reason) => Volatile.Write(ref _lastFailure, reason);
 
-    public static void RecordSuccess() => Volatile.Write(ref s_lastFailure, null);
+    public void RecordSuccess() => Volatile.Write(ref _lastFailure, null);
 }

@@ -21,7 +21,7 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 /// released, so the next process to refresh sees them.</item>
 /// </list>
 /// </remarks>
-internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
+internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus refreshStatus) : DelegatingHandler
 {
     private const string RefreshPath = "auth/v4/refresh";
     private const string SessionIdHeader = "x-pm-uid";
@@ -52,7 +52,7 @@ internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
             && stored.RefreshToken != sentRefreshToken)
         {
             HttpTrace.Note($"{request.Method} {request.RequestUri} answered with tokens refreshed by another process");
-            TokenRefreshStatus.RecordSuccess();
+            refreshStatus.RecordSuccess();
             return CreateRefreshResponse(request, stored);
         }
 
@@ -65,13 +65,13 @@ internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
         {
             // The SDK swallows this and carries on with the expired token; keep the reason for the error message.
             // HttpClient's timeout also arrives as a cancellation, so it cannot be told apart from Ctrl+C here.
-            TokenRefreshStatus.RecordFailure(ex is OperationCanceledException ? "the request timed out or was cancelled" : ex.Message);
+            refreshStatus.RecordFailure(ex is OperationCanceledException ? "the request timed out or was cancelled" : ex.Message);
             throw;
         }
 
         if (!response.IsSuccessStatusCode || response.Content is null)
         {
-            TokenRefreshStatus.RecordFailure($"the server answered {(int)response.StatusCode} ({response.ReasonPhrase})");
+            refreshStatus.RecordFailure($"the server answered {(int)response.StatusCode} ({response.ReasonPhrase})");
             return response;
         }
 
@@ -88,11 +88,11 @@ internal sealed class ProtonHttpHandler(SessionStore store) : DelegatingHandler
         if (TryReadTokens(body, out var accessToken, out var refreshToken))
         {
             store.UpdateTokensWhileLocked(sessionId, accessToken, refreshToken);
-            TokenRefreshStatus.RecordSuccess();
+            refreshStatus.RecordSuccess();
         }
         else
         {
-            TokenRefreshStatus.RecordFailure("the server's answer held no new tokens");
+            refreshStatus.RecordFailure("the server's answer held no new tokens");
         }
 
         return response;

@@ -58,6 +58,13 @@ The libraries take their folders and identity from `ProtonDriveOptions` (Core): 
 and `SyncPairStore.Options` carry it on. Library code must not read `AppInfo`'s paths or identity directly, so
 another app (or a test, on temporary folders) can keep its data elsewhere.
 
+Progress and session state are per operation, never process-wide. Library code reports long steps with
+`Activity.Begin(...)`; they go to the `ActivityTracker` the caller set with `Activity.Track(tracker)`, carried by an
+`AsyncLocal` into awaits, tasks and parallel loops, so two operations at once (a desktop app) each see only their
+own steps. The CLI tracks the whole command with one tracker in `Program.cs`, which `ActivityStatus` shows. Why a
+token refresh failed is kept per session (`AuthenticatedContext.TokenRefresh`, passed to watch mode through
+`SyncWatchOptions.TokenRefresh`). Do not add static mutable state to the libraries.
+
 Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
 shared by the whole process, so they must not run in parallel.
 

@@ -30,6 +30,7 @@ internal sealed class ActivityStatus : IAsyncDisposable
     private readonly TextWriter _error;
     private readonly TextWriter _output;
     private readonly bool _interactive;
+    private readonly ActivityTracker _tracker;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
 
@@ -37,9 +38,10 @@ internal sealed class ActivityStatus : IAsyncDisposable
     private bool _atLineStart = true;
     private int _frame;
 
-    private ActivityStatus(bool interactive)
+    private ActivityStatus(bool interactive, ActivityTracker tracker)
     {
         _interactive = interactive;
+        _tracker = tracker;
         _error = Console.Error;
         _output = Console.Out;
 
@@ -60,10 +62,10 @@ internal sealed class ActivityStatus : IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts showing activity. <paramref name="showLiveLine"/> false (--no-progress, --quiet) turns off the live
-    /// line on a terminal; the occasional heartbeat line in logs stays.
+    /// Starts showing the steps reported to <paramref name="tracker"/>. <paramref name="showLiveLine"/> false
+    /// (--no-progress, --quiet) turns off the live line on a terminal; the occasional heartbeat line in logs stays.
     /// </summary>
-    public static ActivityStatus? Start(bool showLiveLine)
+    public static ActivityStatus? Start(bool showLiveLine, ActivityTracker tracker)
     {
         var terminal = !Console.IsErrorRedirected && Environment.GetEnvironmentVariable("TERM") != "dumb";
         if (terminal && !showLiveLine)
@@ -71,7 +73,7 @@ internal sealed class ActivityStatus : IAsyncDisposable
             return null;
         }
 
-        _instance = new ActivityStatus(interactive: terminal);
+        _instance = new ActivityStatus(interactive: terminal, tracker);
         return _instance;
     }
 
@@ -138,7 +140,7 @@ internal sealed class ActivityStatus : IAsyncDisposable
             {
                 lock (_lock)
                 {
-                    var step = Activity.Current;
+                    var step = _tracker.Current;
                     if (step is null || Volatile.Read(ref _suspended) > 0 || !_atLineStart || step.Root.Elapsed < ShowAfter)
                     {
                         ClearLocked();
@@ -169,7 +171,7 @@ internal sealed class ActivityStatus : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                var step = Activity.Current;
+                var step = _tracker.Current;
                 if (step is null)
                 {
                     continue;

@@ -5,6 +5,7 @@ using NSkyLabs.ProtonDrive.Cli.Service;
 using NSkyLabs.ProtonDrive.Cli.Session;
 using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Cli.Terminal;
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Sync;
 using Proton.Sdk.Api;
 
@@ -25,10 +26,14 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
 // Names from Proton Drive and the disk must not control the terminal (escape sequences in file names).
 TerminalOutput.Install();
 
-// What a long step is doing: a live status line on a terminal, an occasional line in logs.
+// What a long step is doing: a live status line on a terminal, an occasional line in logs. The whole command is one
+// operation, so one tracker collects the steps the libraries report while it runs.
 // No live line for the MCP server: its stderr is the client's log, not a terminal anyone watches.
+var activity = new ActivityTracker();
+using var tracking = Activity.Track(activity);
 await using var activityStatus = ActivityStatus.Start(
-    showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet") && args.FirstOrDefault() != "mcp");
+    showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet") && args.FirstOrDefault() != "mcp",
+    activity);
 
 // Where this user's data lives, and how the client identifies itself: built once and passed down.
 var options = ProtonDriveOptions.ForThisUser();

@@ -5,6 +5,12 @@ namespace NSkyLabs.ProtonDrive.Sync;
 
 internal sealed record SyncWatchOptions
 {
+    /// <summary>
+    /// The session's token refresh status (<see cref="AuthenticatedContext.TokenRefresh"/>): a 401 warning names why the
+    /// refresh failed. Null when unknown.
+    /// </summary>
+    public TokenRefreshStatus? TokenRefresh { get; init; }
+
     /// <summary>How often the server's events feed is polled (the SDK has no push).</summary>
     public TimeSpan RemotePollInterval { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -120,7 +126,7 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
                         {
                             observer.Warning(
                                 state.Pair,
-                                $"Sync failed, retrying in {options.RetryDelay.TotalSeconds:0}s: {DescribeFailure(ex, unauthorized ? TokenRefreshStatus.LastFailure : null)}");
+                                $"Sync failed, retrying in {options.RetryDelay.TotalSeconds:0}s: {DescribeFailure(ex, unauthorized ? options.TokenRefresh?.LastFailure : null)}");
                             state.NotBefore = DateTime.UtcNow + options.RetryDelay;
                             state.ReportedFailure = unauthorized ? ReportedFailure.Unauthorized : ReportedFailure.Other;
                         }

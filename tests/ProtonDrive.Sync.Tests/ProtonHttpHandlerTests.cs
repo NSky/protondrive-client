@@ -54,23 +54,42 @@ public sealed class ProtonHttpHandlerTests : IDisposable
     {
         var store = new SessionStore(_directory);
         store.Save(NewSession("refresh-0"));
+        var status = new TokenRefreshStatus();
 
-        var unavailable = new HttpClient(new ProtonHttpHandler(store) { InnerHandler = new StatusServer(HttpStatusCode.ServiceUnavailable) })
+        var unavailable = new HttpClient(new ProtonHttpHandler(store, status) { InnerHandler = new StatusServer(HttpStatusCode.ServiceUnavailable) })
         {
             BaseAddress = new Uri("https://drive-api.example/"),
         };
         await RefreshAsync(unavailable, "refresh-0");
-        Assert.Equal("the server answered 503 (Service Unavailable)", TokenRefreshStatus.LastFailure);
+        Assert.Equal("the server answered 503 (Service Unavailable)", status.LastFailure);
 
-        var unreachable = new HttpClient(new ProtonHttpHandler(store) { InnerHandler = new ThrowingServer() })
+        var unreachable = new HttpClient(new ProtonHttpHandler(store, status) { InnerHandler = new ThrowingServer() })
         {
             BaseAddress = new Uri("https://drive-api.example/"),
         };
         await Assert.ThrowsAsync<HttpRequestException>(() => RefreshAsync(unreachable, "refresh-0"));
-        Assert.Equal("Name or service not known", TokenRefreshStatus.LastFailure);
+        Assert.Equal("Name or service not known", status.LastFailure);
 
-        await RefreshAsync(CreateClient(store, new FakeAuthServer("refresh-0")), "refresh-0");
-        Assert.Null(TokenRefreshStatus.LastFailure);
+        await RefreshAsync(CreateClient(store, new FakeAuthServer("refresh-0"), status), "refresh-0");
+        Assert.Null(status.LastFailure);
+    }
+
+    [Fact]
+    public async Task Each_session_keeps_its_own_refresh_failure()
+    {
+        var store = new SessionStore(_directory);
+        store.Save(NewSession("refresh-0"));
+        var failing = new TokenRefreshStatus();
+        var fine = new TokenRefreshStatus();
+
+        var unavailable = new HttpClient(new ProtonHttpHandler(store, failing) { InnerHandler = new StatusServer(HttpStatusCode.ServiceUnavailable) })
+        {
+            BaseAddress = new Uri("https://drive-api.example/"),
+        };
+        await RefreshAsync(unavailable, "refresh-0");
+
+        Assert.NotNull(failing.LastFailure);
+        Assert.Null(fine.LastFailure);
     }
 
     public void Dispose()
@@ -78,9 +97,12 @@ public sealed class ProtonHttpHandlerTests : IDisposable
         Directory.Delete(_directory, recursive: true);
     }
 
-    private static HttpClient CreateClient(SessionStore store, FakeAuthServer server)
+    private static HttpClient CreateClient(SessionStore store, FakeAuthServer server, TokenRefreshStatus? status = null)
     {
-        return new HttpClient(new ProtonHttpHandler(store) { InnerHandler = server }) { BaseAddress = new Uri("https://drive-api.example/") };
+        return new HttpClient(new ProtonHttpHandler(store, status ?? new TokenRefreshStatus()) { InnerHandler = server })
+        {
+            BaseAddress = new Uri("https://drive-api.example/"),
+        };
     }
 
     private static async Task<JsonNode> RefreshAsync(HttpClient client, string refreshToken)

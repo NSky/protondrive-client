@@ -416,7 +416,7 @@ internal static class SyncCommand
             return false;
         }
 
-        var service = new SyncWatchService(engine, pairs, new SyncWatchOptions { StopWhenIdle = StopForUpdate }, observer);
+        var service = new SyncWatchService(engine, pairs, new SyncWatchOptions { StopWhenIdle = StopForUpdate, TokenRefresh = context.TokenRefresh }, observer);
         try
         {
             await service.RunAsync(IsFatal, cancellationToken).ConfigureAwait(false);
