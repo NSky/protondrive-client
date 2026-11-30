@@ -45,7 +45,7 @@ publish:
 	install -m 755 packaging/install.sh $(STAGE)/
 	install -m 644 README.md LICENSE $(STAGE)/
 	install -d $(STAGE)/docs
-	install -m 644 docs/COMMANDS.md docs/SYNC.md $(STAGE)/docs/
+	install -m 644 docs/COMMANDS.md docs/SYNC.md docs/MCP.md $(STAGE)/docs/
 	echo "$(VERSION)" > $(STAGE)/VERSION
 	@echo "Built $(STAGE). Install with: sudo make install"
 

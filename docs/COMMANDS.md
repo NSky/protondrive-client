@@ -1,7 +1,7 @@
 # protondrive commands
 
 Every command in detail. The [README](../README.md) has the short list, and the sections on
-[sync](SYNC.md) and [AI assistants](../README.md#ai-assistants-mcp).
+[sync](SYNC.md) and [AI assistants](MCP.md).
 
 ## All commands
 
@@ -23,7 +23,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed |
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |
-| `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [AI assistants (MCP)](../README.md#ai-assistants-mcp)) |
+| `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [MCP.md](MCP.md)) |
 | `service enable [--timer]`, `service disable`, `service status` | Sync in the background as your own systemd user service, also after logging out |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same.

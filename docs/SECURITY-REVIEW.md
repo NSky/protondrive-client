@@ -152,7 +152,7 @@ that folder into a folder someone else can read. This is a property of AI assist
 the code can fix. Limit it with `--root`, `--read-only` and `--no-content`, keep only files meant for the assistant
 in `--local-dir`, and let your client ask before it runs tools that change something. Whatever a tool returns also
 reaches the AI client, and with a model in the cloud, its provider; README,
-[AI assistants (MCP)](../README.md#ai-assistants-mcp), lists what that is.
+[What leaves your computer](MCP.md#what-leaves-your-computer), lists what that is.
 
 ## Other programs it runs
 

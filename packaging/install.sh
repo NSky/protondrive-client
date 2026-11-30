@@ -103,7 +103,7 @@ install_files() {
     install -m 644 "$SOURCE/README.md" "$SOURCE/LICENSE" "$DESTDIR$DOCDIR/"
     # Same layout as the repository, so the README's links to docs/ work.
     install -d -m 755 "$DESTDIR$DOCDIR/docs"
-    install -m 644 "$SOURCE/docs/COMMANDS.md" "$SOURCE/docs/SYNC.md" "$DESTDIR$DOCDIR/docs/"
+    install -m 644 "$SOURCE/docs/COMMANDS.md" "$SOURCE/docs/SYNC.md" "$SOURCE/docs/MCP.md" "$DESTDIR$DOCDIR/docs/"
     install -m 644 "$SOURCE/LICENSE" "$DESTDIR$LICENSEDIR/"
     install -d -m 755 "$(dirname -- "$DESTDIR$PROFILE_SCRIPT")"
     install -m 644 "$SOURCE/profile.d/protondrive.sh" "$DESTDIR$PROFILE_SCRIPT"
