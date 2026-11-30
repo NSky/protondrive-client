@@ -6,9 +6,9 @@ namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
 /// <summary>
 /// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>,
-/// <see cref="IDownloadDrive"/>), backed by the SDK.
+/// <see cref="IDownloadDrive"/>, <see cref="IMkdirDrive"/>), backed by the SDK.
 /// </summary>
-internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive
+internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive, IMkdirDrive
 {
     private const int MaxAttemptsPerFile = 4;
 
@@ -17,6 +17,18 @@ internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive,
 
     public IAsyncEnumerable<Node> ListChildrenAsync(FolderNode folder, CancellationToken cancellationToken) =>
         browser.ListChildrenAsync(folder, cancellationToken);
+
+    public async IAsyncEnumerable<Node> ListChildrenAsync(NodeUid folderUid, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var childUids = browser.Client.EnumerateFolderChildrenNodeUidsAsync(folderUid, cancellationToken);
+        await foreach (var child in browser.Client.EnumerateNodesAsync(childUids, cancellationToken).ConfigureAwait(false))
+        {
+            if (child.TrashTime is null)
+            {
+                yield return child;
+            }
+        }
+    }
 
     public IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken) =>
         browser.Client.MoveNodesAsync(items, targetFolderUid, cancellationToken);

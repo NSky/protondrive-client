@@ -40,13 +40,14 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 
-The file commands run on services that print nothing: `MoveService`, `DeleteService`, `UploadService` and
-`DownloadService` (`Cli/Drive/`). Each plans first, checking every path and name without changing anything, and its
-`ExecuteAsync` refuses a plan with problems. They reach Proton Drive through small interfaces (`IMoveDrive`,
-`IDeleteDrive`, `IUploadDrive`, `IDownloadDrive`), implemented by `SdkDrive` in the app (which also holds the SDK's
-transfer retry loops) and by `FakeDrive`, an in-memory tree, in the tests. The commands only print, ask for
-confirmation, show progress (`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit
-code. `info` and `ls` print directly; they only read.
+The file commands run on services that print nothing: `MoveService`, `DeleteService`, `UploadService`,
+`DownloadService` and `MkdirService` (`Cli/Drive/`). The first four plan first, checking every path and name
+without changing anything, and their `ExecuteAsync` refuses a plan with problems; `MkdirService` handles each path on
+its own, like `mkdir`. They reach Proton Drive through small interfaces (`IMoveDrive`, `IDeleteDrive`, `IUploadDrive`,
+`IDownloadDrive`, `IMkdirDrive`), implemented by `SdkDrive` in the app (which also holds the SDK's transfer retry
+loops) and by `FakeDrive`, an in-memory tree, in the tests. The commands only print, ask for confirmation, show
+progress (`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit code. `info` and `ls`
+print directly; they only read.
 
 Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
 shared by the whole process, so they must not run in parallel.

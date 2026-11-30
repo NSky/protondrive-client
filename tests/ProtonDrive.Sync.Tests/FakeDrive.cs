@@ -13,7 +13,7 @@ namespace NSkyLabs.ProtonDrive.Sync.Tests;
 /// through become the ancestors, trashed items are invisible), and moves, trashing and deletions change the tree.
 /// Results come back in reverse order, so callers must match them by node, not by position.
 /// </summary>
-internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive
+internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive, IMkdirDrive
 {
     private readonly Dictionary<NodeUid, Node> _nodes = [];
     private readonly Dictionary<NodeUid, byte[]> _contents = [];
@@ -143,6 +143,19 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive, IDownl
     public async IAsyncEnumerable<Node> ListChildrenAsync(FolderNode folder, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         foreach (var child in Children(folder.Uid))
+        {
+            await Task.Yield();
+            yield return child;
+        }
+    }
+
+    /// <summary>How many times a folder's children were listed by UID (for <c>mkdir</c>).</summary>
+    public int ListByUidCalls { get; private set; }
+
+    public async IAsyncEnumerable<Node> ListChildrenAsync(NodeUid folderUid, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ListByUidCalls++;
+        foreach (var child in Children(folderUid).ToList())
         {
             await Task.Yield();
             yield return child;
