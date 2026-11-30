@@ -19,7 +19,8 @@
     <Using Include="NSkyLabs.ProtonDrive.Core" />
     <Using Include="NSkyLabs.ProtonDrive.Core.Drive" />
     <InternalsVisibleTo Include="protondrive" />
-    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Sync.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Cli.Tests" />
   </ItemGroup>
 
 </Project>

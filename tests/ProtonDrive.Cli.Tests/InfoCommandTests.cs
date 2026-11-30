@@ -4,7 +4,7 @@ using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 public sealed class InfoCommandTests
 {

@@ -1,7 +1,7 @@
 using NSkyLabs.ProtonDrive.Core;
 using NSkyLabs.ProtonDrive.Core.Auth;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>
 /// The libraries keep their data where <see cref="ProtonDriveOptions"/> says, so another app (or a test) can use its

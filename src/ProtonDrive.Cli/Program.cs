@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NSkyLabs.ProtonDrive;
 using NSkyLabs.ProtonDrive.Cli;
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
@@ -39,7 +40,7 @@ await using var activityStatus = ActivityStatus.Start(
 // Where this user's data lives, and how the client identifies itself: built once and passed down.
 var options = ProtonDriveOptions.ForThisUser();
 var sessionStore = new SessionStore(options.ConfigDirectory);
-var auth = new AuthService(sessionStore, options);
+var account = new ProtonDriveAccount(options);
 var command = args.Length > 0 ? args[0] : "help";
 
 // The progress flags only turn off the status line here; commands without a transfer display ignore them.
@@ -52,7 +53,7 @@ try
         case "login":
         {
             var username = GetOption(args, "--username", "-u");
-            var context = await auth.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token);
+            var context = (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             Console.WriteLine($"Logged in as {context.Session.Username} <{address.EmailAddress}>.");
             return 0;
@@ -60,7 +61,7 @@ try
 
         case "logout":
         {
-            var (wasLoggedIn, warning) = await auth.LogoutAsync(cts.Token);
+            var (wasLoggedIn, warning) = await account.LogoutAsync(cts.Token);
             if (warning is not null)
             {
                 Console.Error.WriteLine($"Warning: {warning}");
@@ -73,7 +74,7 @@ try
         case "whoami":
         case "status":
         {
-            var context = await auth.ResumeAsync(cts.Token);
+            var context = (await account.ResumeAsync(cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             var keyState = "locked";
             try
@@ -100,8 +101,8 @@ try
         case "ls":
         case "list":
         {
-            var context = await auth.ResumeAsync(cts.Token);
-            return await ListCommand.RunAsync(context, commandArgs.Length > 1 ? commandArgs[1] : null, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await ListCommand.RunAsync(session.Files, commandArgs.Length > 1 ? commandArgs[1] : null, cts.Token);
         }
 
         case "info":
@@ -114,8 +115,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await InfoCommand.RunAsync(context, positional, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await InfoCommand.RunAsync(session.Context, positional, cts.Token);
         }
 
         case "download":
@@ -132,8 +133,8 @@ try
             }
 
             var showProgress = !flags.Overlaps(["--no-progress", "-q", "--quiet"]);
-            var context = await auth.ResumeAsync(cts.Token);
-            return await DownloadCommand.RunAsync(context, positional[0], positional[1], showProgress, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await DownloadCommand.RunAsync(session.Files, positional[0], positional[1], showProgress, cts.Token);
         }
 
         case "upload":
@@ -150,8 +151,8 @@ try
             }
 
             var showProgress = !flags.Overlaps(["--no-progress", "-q", "--quiet"]);
-            var context = await auth.ResumeAsync(cts.Token);
-            return await UploadCommand.RunAsync(context, positional[0], positional.ElementAtOrDefault(1), showProgress, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await UploadCommand.RunAsync(session.Files, positional[0], positional.ElementAtOrDefault(1), showProgress, cts.Token);
         }
 
         case "delete":
@@ -167,8 +168,16 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await DeleteCommand.RunAsync(context, positional, flags.Overlaps(["--recursive", "-r"]), flags.Contains("--permanent"), flags.Overlaps(["--yes", "-y"]), cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await DeleteCommand.RunAsync(
+                session.Files,
+                positional,
+                flags.Overlaps(["--recursive", "-r"]),
+                flags.Contains("--permanent"),
+                flags.Overlaps(["--yes", "-y"]),
+                DeleteCommand.TerminalPrompt,
+                () => SyncedFolderNotes.Load(options),
+                cts.Token);
         }
 
         case "move":
@@ -181,8 +190,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await MoveCommand.RunAsync(context, positional, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await MoveCommand.RunAsync(session.Files, positional, () => SyncedFolderNotes.Load(options), cts.Token);
         }
 
         case "rename":
@@ -196,8 +205,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await RenameCommand.RunAsync(context, positional[0], positional[1], cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await RenameCommand.RunAsync(session.Files, positional[0], positional[1], () => SyncedFolderNotes.Load(options), cts.Token);
         }
 
         case "mkdir":
@@ -211,15 +220,15 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await MkdirCommand.RunAsync(context, positional, flags.Overlaps(["--parents", "-p"]), cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await MkdirCommand.RunAsync(session.Files, positional, flags.Overlaps(["--parents", "-p"]), cts.Token);
         }
 
         case "sync":
-            return await SyncCommand.RunAsync(auth, args[1..], cts.Token);
+            return await SyncCommand.RunAsync(account, args[1..], cts.Token);
 
         case "mcp":
-            return await McpServerCommand.RunAsync(auth, args[1..], cts.Token);
+            return await McpServerCommand.RunAsync(account, args[1..], cts.Token);
 
         case "service":
             return ServiceCommand.Run(args[1..], sessionStore, options);
@@ -261,7 +270,7 @@ catch (SyncUsageException ex)
     Console.Error.WriteLine(SyncCommand.Usage);
     return 2;
 }
-catch (Exception ex) when (ex is RemotePathNotFoundException or DownloadTargetException or UploadTargetException or SyncRootUnavailableException)
+catch (Exception ex) when (ex is RemotePathNotFoundException or DownloadTargetException or UploadTargetException or SyncRootUnavailableException or SyncFolderRefusedException)
 {
     Console.Error.WriteLine(ex.Message);
     return 1;

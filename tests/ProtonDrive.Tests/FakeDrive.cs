@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 using Proton.Drive.Sdk;
@@ -7,7 +6,7 @@ using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>
 /// "My files" in memory, for the file services. Paths resolve like <see cref="DriveBrowser"/> (the folders walked

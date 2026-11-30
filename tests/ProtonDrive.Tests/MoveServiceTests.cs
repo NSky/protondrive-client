@@ -1,5 +1,3 @@
-using NSkyLabs.ProtonDrive.Cli.Drive;
-using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 using Proton.Drive.Sdk;
@@ -7,9 +5,8 @@ using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 using Proton.Sdk;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
-[Collection(ConsoleCollection.Name)]
 public sealed class MoveServiceTests
 {
     private readonly FakeDrive _drive = new();
@@ -322,80 +319,6 @@ public sealed class MoveServiceTests
             await Notes(["/Synced/in.txt"], "/Synced/new.txt", MoveMode.Rename, Pair("/Synced", "/home/me/Synced")));
     }
 
-    // ---- The command: messages and exit codes ----
-
-    [Fact]
-    public async Task The_command_prints_each_move_and_exits_0()
-    {
-        var (exitCode, output) = await Command(["/Docs/a.txt", "/Archive"], MoveMode.Move);
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal("Moved /Docs/a.txt -> /Archive/a.txt", output);
-    }
-
-    [Fact]
-    public async Task The_command_lists_the_problems_and_says_nothing_was_moved()
-    {
-        _drive.File("/Archive/a.txt");
-
-        var (exitCode, output) = await Command(["/Docs/a.txt", "/Docs/missing", "/Archive"], MoveMode.Move);
-
-        Assert.Equal(1, exitCode);
-        Assert.EndsWith("Nothing was moved.", output);
-        Assert.Contains("'missing' not found", output);
-    }
-
-    [Fact]
-    public async Task Moving_the_root_is_a_usage_error()
-    {
-        var (exitCode, output) = await Command(["/", "/Archive"], MoveMode.Move);
-
-        Assert.Equal(2, exitCode);
-        Assert.Equal("The root of My files cannot be moved.", output);
-    }
-
-    [Fact]
-    public async Task The_command_reports_partial_failures_with_exit_code_1()
-    {
-        _drive.FailUids.Add(_drive.Uid("/Docs/b.txt"));
-
-        var (exitCode, output) = await Command(["/Docs/a.txt", "/Docs/b.txt", "/Archive"], MoveMode.Move);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Moved /Docs/a.txt -> /Archive/a.txt", output);
-        Assert.Contains("Could not move /Docs/b.txt to /Archive/b.txt: server said no", output);
-        Assert.EndsWith("1 of 2 could not be moved.", output);
-    }
-
-    [Fact]
-    public async Task Rename_mode_uses_its_own_words()
-    {
-        var (exitCode, output) = await Command(["/Docs/a.txt", "/Docs/c.txt"], MoveMode.Rename);
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal("Renamed /Docs/a.txt -> /Docs/c.txt", output);
-
-        _drive.File("/Docs/d.txt");
-        (exitCode, output) = await Command(["/Docs/c.txt", "/Docs/d.txt"], MoveMode.Rename);
-        Assert.Equal(1, exitCode);
-        Assert.EndsWith("Nothing was renamed.", output);
-    }
-
-    [Fact]
-    public async Task The_command_prints_sync_notes_before_moving()
-    {
-        _drive.Folder("/Synced");
-        var pair = Pair("/Synced", "/home/me/Synced");
-
-        var (_, output) = await CommandCapture.RunAsync(
-            () => MoveCommand.RunAsync(Service, ["/Docs/a.txt", "/Synced"], MoveMode.Move, () => [pair], CancellationToken.None),
-            CancellationToken.None);
-
-        var lines = output.Split(Environment.NewLine);
-        Assert.StartsWith("Note: /Docs/a.txt moves into the folder synced", lines[0]);
-        Assert.Equal("Moved /Docs/a.txt -> /Synced/a.txt", lines[1]);
-    }
-
     // ---- Helpers ----
 
     private static RemotePath P(string path) => RemotePath.Parse(path);
@@ -417,9 +340,6 @@ public sealed class MoveServiceTests
         Assert.Empty(plan.Problems);
         return MoveService.GetSyncNotes(plan, [pair]).ToList();
     }
-
-    private Task<(int ExitCode, string Output)> Command(string[] arguments, MoveMode mode) =>
-        CommandCapture.RunAsync(() => MoveCommand.RunAsync(Service, arguments, mode, () => [], CancellationToken.None), CancellationToken.None);
 
     private SyncedFolder Pair(string remotePath, string localPath) => new(localPath, _drive.Uid(remotePath).ToString());
 }

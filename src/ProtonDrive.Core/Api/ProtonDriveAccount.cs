@@ -65,7 +65,8 @@ public sealed class ProtonDriveSession
     internal ProtonDriveSession(AuthenticatedContext context)
     {
         Context = context;
-        Files = new DriveFiles(new SdkDrive(DriveBrowser.Create(context)));
+        Backend = new SdkDrive(DriveBrowser.Create(context));
+        Files = new DriveFiles(Backend);
     }
 
     public string Username => Context.Session.Username;
@@ -80,4 +81,7 @@ public sealed class ProtonDriveSession
     public string? LastTokenRefreshFailure => Context.TokenRefresh.LastFailure;
 
     internal AuthenticatedContext Context { get; }
+
+    /// <summary>Proton Drive as the services reach it; the sync library adds folders through it.</summary>
+    internal IDriveBackend Backend { get; }
 }

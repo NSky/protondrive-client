@@ -38,7 +38,7 @@ internal static class SyncCommand
           protondrive sync [<local-folder|id>] [--watch] [--dry-run] [--force] [--no-progress]
         """;
 
-    public static async Task<int> RunAsync(AuthService auth, string[] args, CancellationToken cancellationToken)
+    public static async Task<int> RunAsync(ProtonDriveAccount account, string[] args, CancellationToken cancellationToken)
     {
         var flags = args.Where(a => a.StartsWith('-')).ToHashSet(StringComparer.Ordinal);
         var positional = args.Where(a => !a.StartsWith('-')).ToArray();
@@ -49,18 +49,19 @@ internal static class SyncCommand
             throw new SyncUsageException($"Unknown option '{unknown}'.");
         }
 
-        var store = new SyncPairStore(auth.Options);
+        var store = new SyncPairStore(account.Options);
+        var folders = new SyncFolders(account.Options);
 
         switch (positional.FirstOrDefault())
         {
             case "add":
                 Expect(positional, 3);
-                return await AddAsync(auth, store, positional[1], positional[2], cancellationToken).ConfigureAwait(false);
+                return await AddAsync(account, folders, positional[1], positional[2], cancellationToken).ConfigureAwait(false);
 
             case "remove":
             case "rm":
                 Expect(positional, 2);
-                return Remove(store, positional[1]);
+                return Remove(folders, positional[1]);
 
             case "list":
             case "ls":
@@ -81,8 +82,8 @@ internal static class SyncCommand
                 var options = new SyncPassOptions { DryRun = flags.Overlaps(["--dry-run", "-n"]), Force = flags.Contains("--force") };
 
                 return flags.Contains("--watch")
-                    ? await WatchAsync(auth, store, positional.FirstOrDefault(), showProgress, cancellationToken).ConfigureAwait(false)
-                    : await SyncOnceAsync(auth, store, positional.FirstOrDefault(), options, showProgress, cancellationToken).ConfigureAwait(false);
+                    ? await WatchAsync(account, store, positional.FirstOrDefault(), showProgress, cancellationToken).ConfigureAwait(false)
+                    : await SyncOnceAsync(account, store, positional.FirstOrDefault(), options, showProgress, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -94,154 +95,55 @@ internal static class SyncCommand
         }
     }
 
-    private static async Task<int> AddAsync(AuthService auth, SyncPairStore store, string localArgument, string remoteArgument, CancellationToken cancellationToken)
+    private static async Task<int> AddAsync(ProtonDriveAccount account, SyncFolders folders, string localArgument, string remoteArgument, CancellationToken cancellationToken)
     {
-        var localPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(localArgument));
-        if (Path.GetPathRoot(localPath) == localPath)
+        SyncFolderAdded added;
+        try
         {
-            throw new SyncUsageException("Refusing to sync the file system root.");
+            var session = await account.ResumeAsync(cancellationToken).ConfigureAwait(false);
+            added = await folders.AddAsync(session, localArgument, remoteArgument, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SyncFolderRefusedException ex)
+        {
+            throw new SyncUsageException(ex.Message);
         }
 
-        if (File.Exists(localPath))
+        var folder = added.Folder;
+        Console.WriteLine($"Added {folder.LocalPath} ⇄ {folder.RemotePath} (id {folder.Id}).");
+        if (added.CreatedRemoteFolder)
         {
-            throw new SyncUsageException($"{localPath} is a file, not a folder.");
+            Console.WriteLine($"Created {folder.RemotePath} on Proton Drive.");
         }
 
-        foreach (var appDirectory in new[] { store.Options.ConfigDirectory, store.Options.StateDirectory })
+        if (added.CreatedLocalFolder)
         {
-            if (IsSameOrInside(localPath, appDirectory) || IsSameOrInside(appDirectory, localPath))
-            {
-                throw new SyncUsageException($"{localPath} overlaps this app's own folder {appDirectory}.");
-            }
+            Console.WriteLine($"Created {folder.LocalPath}.");
         }
 
-        var remotePath = RemotePath.Parse(remoteArgument);
-        var remoteDisplay = remotePath.ToString();
-
-        var existing = store.Load();
-        foreach (var pair in existing)
-        {
-            if (IsSameOrInside(localPath, pair.LocalPath) || IsSameOrInside(pair.LocalPath, localPath))
-            {
-                throw new SyncUsageException($"{localPath} overlaps the synced folder {pair.LocalPath}.");
-            }
-
-            if (IsSameOrInsideRemote(remoteDisplay, pair.RemotePath) || IsSameOrInsideRemote(pair.RemotePath, remoteDisplay))
-            {
-                throw new SyncUsageException($"{remoteDisplay} overlaps the synced remote folder {pair.RemotePath}.");
-            }
-        }
-
-        var context = await auth.ResumeAsync(cancellationToken).ConfigureAwait(false);
-        var browser = DriveBrowser.Create(context);
-        var (root, created) = await GetOrCreateRemoteFolderAsync(browser, remotePath, cancellationToken).ConfigureAwait(false);
-
-        var rootUid = root.Uid.ToString();
-        if (existing.Any(p => p.RemoteRootUid == rootUid))
-        {
-            throw new SyncUsageException($"{remoteDisplay} is already synced.");
-        }
-
-        var localExisted = Directory.Exists(localPath);
-        Directory.CreateDirectory(localPath);
-        var localHasContent = Directory.EnumerateFileSystemEntries(localPath).Any();
-
-        var newPair = new SyncPair
-        {
-            Id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4)),
-            LocalPath = localPath,
-            RemotePath = remoteDisplay,
-            RemoteRootUid = rootUid,
-        };
-
-        store.Update(pairs =>
-        {
-            pairs.Add(newPair);
-            return true;
-        });
-
-        Console.WriteLine($"Added {ConsoleSyncObserver.Describe(newPair)} (id {newPair.Id}).");
-        if (created)
-        {
-            Console.WriteLine($"Created {remoteDisplay} on Proton Drive.");
-        }
-
-        if (!localExisted)
-        {
-            Console.WriteLine($"Created {localPath}.");
-        }
-
-        if (localHasContent && !created)
+        if (added.BothMayHoldFiles)
         {
             Console.WriteLine("Both folders may already hold files: the first sync merges them. A file that exists on both sides "
                 + "with different content is kept twice, the local copy renamed with '(conflict ...)'. "
-                + $"Preview with '{AppInfo.CommandName} sync --dry-run {localPath}'.");
+                + $"Preview with '{AppInfo.CommandName} sync --dry-run {folder.LocalPath}'.");
         }
 
         Console.WriteLine($"Run '{AppInfo.CommandName} sync' to sync now, or '{AppInfo.CommandName} sync --watch' to keep it in sync.");
         return 0;
     }
 
-    private static async Task<(FolderNode Folder, bool Created)> GetOrCreateRemoteFolderAsync(
-        DriveBrowser browser,
-        RemotePath path,
-        CancellationToken cancellationToken)
+    private static int Remove(SyncFolders folders, string idOrPath)
     {
-        FolderNode current = await browser.Client.GetMyFilesFolderAsync(cancellationToken).ConfigureAwait(false);
-        var created = false;
-
-        foreach (var segment in path.Segments)
+        SyncFolder removed;
+        try
         {
-            Node? match = null;
-            await foreach (var child in browser.ListChildrenAsync(current, cancellationToken).ConfigureAwait(false))
-            {
-                if (child.Name.TryGetValue(out var name) && name == segment)
-                {
-                    match = child;
-                    break;
-                }
-            }
-
-            current = match switch
-            {
-                FolderNode folder => folder,
-                null => await browser.Client.CreateFolderAsync(current.Uid, segment, lastModificationTime: null, cancellationToken).ConfigureAwait(false),
-                _ => throw new SyncUsageException($"'{segment}' in {path} is a file, not a folder."),
-            };
-
-            created |= match is null;
+            removed = folders.Remove(idOrPath);
         }
-
-        return (current, created);
-    }
-
-    private static int Remove(SyncPairStore store, string idOrPath)
-    {
-        var removed = store.Update(pairs =>
-        {
-            var pair = SyncPairStore.Find(pairs, idOrPath);
-            if (pair is not null)
-            {
-                pairs.Remove(pair);
-            }
-
-            return pair;
-        });
-
-        if (removed is null)
+        catch (SyncFolderNotFoundException)
         {
             throw new SyncUsageException($"No sync pair matches '{idOrPath}'. See '{AppInfo.CommandName} sync list'.");
         }
 
-        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
-        {
-            File.Delete(store.DatabasePath(removed) + suffix);
-        }
-
-        File.Delete(store.LockPath(removed));
-        new SyncAttention(store.Options).Clear(removed);
-
-        Console.WriteLine($"Removed {ConsoleSyncObserver.Describe(removed)}. No files were changed on either side.");
+        Console.WriteLine($"Removed {removed.LocalPath} ⇄ {removed.RemotePath}. No files were changed on either side.");
         return 0;
     }
 
@@ -337,7 +239,7 @@ internal static class SyncCommand
             : throw new SyncUsageException($"No sync pair matches '{idOrPath}'. See '{AppInfo.CommandName} sync list'.");
     }
 
-    private static async Task<int> SyncOnceAsync(AuthService auth, SyncPairStore store, string? idOrPath, SyncPassOptions options, bool showProgress, CancellationToken cancellationToken)
+    private static async Task<int> SyncOnceAsync(ProtonDriveAccount auth, SyncPairStore store, string? idOrPath, SyncPassOptions options, bool showProgress, CancellationToken cancellationToken)
     {
         var pairs = SelectPairs(store, idOrPath);
         var reporter = new AttentionReporter(pairs, store.Options);
@@ -367,7 +269,7 @@ internal static class SyncCommand
         return exitCode;
     }
 
-    private static async Task<int> WatchAsync(AuthService auth, SyncPairStore store, string? idOrPath, bool showProgress, CancellationToken cancellationToken)
+    private static async Task<int> WatchAsync(ProtonDriveAccount auth, SyncPairStore store, string? idOrPath, bool showProgress, CancellationToken cancellationToken)
     {
         var pairs = SelectPairs(store, idOrPath);
         var reporter = new AttentionReporter(pairs, store.Options);
@@ -463,14 +365,14 @@ internal static class SyncCommand
 
     /// <summary>Resumes the session; if there is none, marks every folder as needing a new login.</summary>
     private static async Task<AuthenticatedContext> ResumeAsync(
-        AuthService auth,
+        ProtonDriveAccount auth,
         IReadOnlyList<SyncPair> pairs,
         AttentionReporter reporter,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await auth.ResumeAsync(cancellationToken).ConfigureAwait(false);
+            return (await auth.ResumeAsync(cancellationToken).ConfigureAwait(false)).Context;
         }
         catch (NotLoggedInException)
         {
@@ -484,16 +386,5 @@ internal static class SyncCommand
     }
 
     /// <summary>Errors that retrying will not fix: the session is gone, so the user must log in again.</summary>
-    private static bool IsFatal(Exception ex) => ex is NotLoggedInException or ProtonApiException { Code: InvalidRefreshTokenCode };
-
-    private static bool IsSameOrInside(string path, string folder)
-    {
-        var relative = Path.GetRelativePath(folder, path);
-        return relative == "." || (!relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative));
-    }
-
-    private static bool IsSameOrInsideRemote(string path, string folder)
-    {
-        return folder == "/" || path == folder || path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
-    }
+    private static bool IsFatal(Exception ex) => SyncFolders.IsSessionEnded(ex);
 }

@@ -2,7 +2,7 @@ using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>Progress is reported per operation: each one's steps go to its own <see cref="ActivityTracker"/>.</summary>
 public sealed class ActivityTests

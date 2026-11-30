@@ -4,7 +4,7 @@ using System.Text.Json;
 using ModelContextProtocol.Server;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 /// <summary>Talks JSON-RPC to the real server over pipes, as an MCP client would over stdio.</summary>
 [Collection(ConsoleCollection.Name)]

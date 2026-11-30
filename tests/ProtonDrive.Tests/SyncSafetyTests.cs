@@ -1,6 +1,6 @@
 using static NSkyLabs.ProtonDrive.Sync.SyncActionKind;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 public sealed class SyncSafetyTests
 {

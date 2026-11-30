@@ -2,7 +2,7 @@ using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 public sealed class RenameCommandTests
 {
@@ -35,7 +35,7 @@ public sealed class RenameCommandTests
     [InlineData("Docs/2024/Photos", "Pictures", "/Docs/2024/Pictures")]
     public void The_new_path_keeps_the_parent_folder(string path, string newName, string expected)
     {
-        Assert.Equal(expected, RenameCommand.NewPath(RemotePath.Parse(path), newName).ToString());
+        Assert.Equal(expected, RenameRules.NewPath(RemotePath.Parse(path), newName).ToString());
     }
 
     [Fact]

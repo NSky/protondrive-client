@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Sync.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -243,10 +243,11 @@ All namespaces start with `NSkyLabs.ProtonDrive`.
 
 | Project | Contents |
 | --- | --- |
-| `src/ProtonDrive.Core` | Login and session store, Drive navigation, shared helpers |
-| `src/ProtonDrive.Sync` | The sync engine: state database, local and remote scanning, planner, executor, watch mode. No console output |
-| `src/ProtonDrive.Cli` | The `protondrive` command: argument parsing and console output |
-| `tests/ProtonDrive.Sync.Tests` | Unit tests |
+| `src/ProtonDrive.Core` | Library: login and session, Drive navigation, the file operations (list, move, delete, upload, download, ...). No console output |
+| `src/ProtonDrive.Sync` | Library: the sync engine (state database, local and remote scanning, planner, executor, watch mode) and the synced folders. No console output |
+| `src/ProtonDrive.Cli` | The `protondrive` command and its MCP server: argument parsing, prompts, progress and messages, on top of the two libraries |
+| `tests/ProtonDrive.Tests` | Unit tests of the libraries |
+| `tests/ProtonDrive.Cli.Tests` | Unit tests of the command: messages, exit codes, prompts, the MCP tools |
 
 ## Commands
 
@@ -428,14 +429,15 @@ computer keeps everything local.
 | `create_folder`, `move`, `rename` | Like `mkdir`, `move`, `rename` | without `--read-only` |
 | `trash` | Move items to the Proton Drive trash (folders need `recursive`) | without `--read-only` |
 
-- Each tool runs the matching command, with the same rules: **nothing is overwritten**, and moves in synced folders
-  say what the next sync does. **Nothing can be deleted permanently**: there is no tool for it.
+- Each tool uses the same library code as the matching command, with the same rules: **nothing is overwritten**, and
+  moves in synced folders say what the next sync does. **Nothing can be deleted permanently**: there is no tool for it.
 - `--read-only` offers no tool that changes Proton Drive (`download` still writes into `--local-dir`).
 - `--root <path>` limits the server to one folder, which tools see as `/`. Paths cannot leave it (`..` stops at it),
   and the folder itself cannot be moved, renamed or trashed.
 - `--local-dir <folder>` is the only local folder `upload` and `download` may use; without it, the server cannot read
   or write local files at all. Symbolic links that lead out of the folder are refused.
-- Tools run one at a time. `trash` is marked destructive, and the read tools read-only, so clients can ask you
+- Tools that change something run one at a time; tools that only read can run side by side. `trash` is marked
+  destructive, and the read tools read-only, so clients can ask you
   before running the others.
 - The model is told to treat file names and contents as data, not instructions. A document can still contain text
   written to mislead it, so prefer `--root`, `--read-only` and `--no-content` where they fit.

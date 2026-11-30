@@ -71,7 +71,8 @@ packages:
 		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager rpm --target artifacts/
 
 test:
-	$(DOTNET) run --project tests/ProtonDrive.Sync.Tests
+	$(DOTNET) run --project tests/ProtonDrive.Tests
+	$(DOTNET) run --project tests/ProtonDrive.Cli.Tests
 
 clean:
 	rm -rf artifacts

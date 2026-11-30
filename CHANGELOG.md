@@ -25,6 +25,9 @@ All notable changes to protondrive-client are listed here, newest first. The for
   with only that error; now all of them are listed, followed by `Nothing was moved.`, like the other problems that
   are checked before anything moves. The rules themselves are unchanged: nothing is overwritten, and nothing moves
   unless every item can.
+- **`move` and `rename` print the sync notes after the moved items.** The notes about synced folders now follow the
+  `Moved ...` lines instead of coming first.
+- **`download` no longer prints `Scanning <folder> ...`.** The status line shows the listing while it runs.
 
 ### Fixed
 
@@ -35,6 +38,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
   reading a file.
 - **`delete` no longer counts an item as done when Proton Drive gives no answer for it.** Such an item is now
   reported as failed, and with `--permanent` it is not deleted from the trash.
+- **`sync remove` no longer fails for a folder that was never synced.** Removing a folder before its first sync
+  stopped with "Could not find a part of the path" after it had already been removed from the settings.
+- **`sync add` checks for overlapping folders again while saving.** Two `sync add` commands run at the same time could
+  both add folders that overlap. It also no longer treats a folder whose name starts with `..` (such as `..data`) as
+  outside its parent.
 
 ## [0.2.13] - 2026-11-29
 

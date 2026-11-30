@@ -1,26 +1,25 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using NSkyLabs.ProtonDrive.Cli.Drive;
-using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 using NSkyLabs.ProtonDrive.Core.IO;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>
 /// Named pipes, sockets and devices, which .NET shows as ordinary files. Every test that could read one has a timeout:
 /// reading a FIFO with no writer blocks forever, so a regression hangs instead of failing.
 /// </summary>
 [SupportedOSPlatform("linux")]
-[Collection(ConsoleCollection.Name)]
 public sealed class SpecialFileTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
     private readonly string _local = Directory.CreateTempSubdirectory("protondrive-special-files-").FullName;
+
     private readonly List<Socket> _sockets = [];
+
     private readonly FakeDrive _drive = new();
 
     public SpecialFileTests()
@@ -87,25 +86,6 @@ public sealed class SpecialFileTests : IDisposable
         Assert.EndsWith("pipe is a named pipe (FIFO), not a regular file or folder.", fifo.Message);
         Assert.Equal(UploadRefusal.NotARegularFileOrFolder, fifo.Refusal);
         Assert.Equal("/dev/null is a character device, not a regular file or folder.", device.Message);
-    }
-
-    [Fact]
-    public async Task Special_files_in_a_folder_are_skipped_and_the_rest_is_uploaded()
-    {
-        Regular("Folder/a.txt");
-        Fifo("Folder/pipe");
-        UnixSocket("Folder/sock");
-
-        var (exitCode, output) = await WithTimeout(CommandCapture.RunAsync(
-            () => UploadCommand.RunAsync(new UploadService(_drive), Path.Join(_local, "Folder"), "/Target", showProgress: false, CancellationToken.None),
-            CancellationToken.None));
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains($"Skipping {Path.Join(_local, "Folder", "pipe")} (a named pipe (FIFO), not a regular file)", output);
-        Assert.Contains($"Skipping {Path.Join(_local, "Folder", "sock")} (a socket, not a regular file)", output);
-        Assert.Contains("Uploaded 1 of 1 file(s)", output);
-        Assert.Contains("; skipped 2", output);
-        Assert.Equal(["a.txt"], _drive.Uploads.Select(u => u.Name));
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 using System.Reflection;
 using NSkyLabs.ProtonDrive.Core;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>
 /// The libraries' public API, for apps other than the CLI. It is kept small on purpose and uses its own types, never
@@ -19,6 +19,8 @@ public sealed class PublicApiTests
             // Account and files (Core).
             "NSkyLabs.ProtonDrive.DeleteResult",
             "NSkyLabs.ProtonDrive.DeletedItem",
+            "NSkyLabs.ProtonDrive.DeletionItem",
+            "NSkyLabs.ProtonDrive.DeletionPlan",
             "NSkyLabs.ProtonDrive.DriveFiles",
             "NSkyLabs.ProtonDrive.DriveItem",
             "NSkyLabs.ProtonDrive.DriveItemKind",
@@ -30,6 +32,7 @@ public sealed class PublicApiTests
             "NSkyLabs.ProtonDrive.ProtonDriveAccount",
             "NSkyLabs.ProtonDrive.ProtonDriveSession",
             "NSkyLabs.ProtonDrive.TransferOutcome",
+            "NSkyLabs.ProtonDrive.TransferPlan",
             "NSkyLabs.ProtonDrive.TransferredFile",
             "NSkyLabs.ProtonDrive.Core.ProtonDriveOptions",
             "NSkyLabs.ProtonDrive.Core.Auth.ILoginPrompter",
@@ -61,7 +64,10 @@ public sealed class PublicApiTests
             "NSkyLabs.ProtonDrive.SyncChange",
             "NSkyLabs.ProtonDrive.SyncChangeKind",
             "NSkyLabs.ProtonDrive.SyncFolder",
+            "NSkyLabs.ProtonDrive.SyncFolderAdded",
             "NSkyLabs.ProtonDrive.SyncFolderNotFoundException",
+            "NSkyLabs.ProtonDrive.SyncFolderRefusal",
+            "NSkyLabs.ProtonDrive.SyncFolderRefusedException",
             "NSkyLabs.ProtonDrive.SyncFolders",
             "NSkyLabs.ProtonDrive.SyncOutcome",
             "NSkyLabs.ProtonDrive.SyncRunOptions",

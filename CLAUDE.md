@@ -13,14 +13,16 @@ packages come from the GitHub Packages feed `nuget.pkg.github.com/NSky`, not nug
 ```bash
 dotnet build                                          # solution: ProtonDrive.slnx
 dotnet run --project src/ProtonDrive.Cli -- <command> # e.g. -- sync --dry-run
-make test                                             # = dotnet run --project tests/ProtonDrive.Sync.Tests
-dotnet run --project tests/ProtonDrive.Sync.Tests -- -class "*SyncPlannerTests"   # one class (xunit v3 runner)
-dotnet run --project tests/ProtonDrive.Sync.Tests -- -method "*SomeTestName"      # one test
+make test                                             # both test projects, below
+dotnet run --project tests/ProtonDrive.Tests          # the libraries (Core, Sync)
+dotnet run --project tests/ProtonDrive.Cli.Tests      # the CLI: wording, exit codes, prompts, MCP tools
+dotnet run --project tests/ProtonDrive.Tests -- -class "*SyncPlannerTests"   # one class (xunit v3 runner)
+dotnet run --project tests/ProtonDrive.Tests -- -method "*SomeTestName"      # one test
 make                                                  # self-contained single-file release into artifacts/
 make dist                                             # also the release .tar.gz
 ```
 
-The test project is an xunit v3 executable, so it runs with `dotnet run` and takes xunit's own filter flags.
+Each test project is an xunit v3 executable, so it runs with `dotnet run` and takes xunit's own filter flags.
 `sudo make install` only copies what `make` built; it never builds (no SDK or token under sudo).
 
 ## Architecture
@@ -35,16 +37,19 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
   `ISyncObserver`, which the CLI implements (`ConsoleSyncObserver`), and notices are worded by `IAttentionText`
   (`CliAttentionText` in the CLI).
 - **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch` (no
-  command-line library). Subfolders: `Drive/` (file commands, thin wrappers over `Core/Files/`), `Sync/`, `Service/`
-  (systemd units, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file, desktop
-  notifications, systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools run the file commands
-  with their output captured; stdout carries the protocol, so nothing else may write to it).
+  command-line library). Subfolders: `Drive/` (file commands, thin wrappers over the public `DriveFiles`), `Sync/`,
+  `Service/` (systemd units, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file,
+  desktop notifications, systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools, `McpTools`, call
+  `DriveFiles` and word the results for the client; stdout carries the protocol, so nothing else may write to it, and
+  the tools never touch the console. Tools that change something run one at a time, reads run side by side).
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`. The public API, for other apps
 (a desktop app), is small and in namespace `NSkyLabs.ProtonDrive`: `ProtonDriveAccount` (login, resume, logout),
-`ProtonDriveSession`, `DriveFiles` (list, read text, create folders, move, rename, trash, delete, upload, download)
-in Core (`Core/Api/`), and `SyncFolders` (list, run one pass) in Sync (`Sync/Api/`), plus the SDK-free result,
-problem and option types they use. Public signatures never use Proton SDK types: the API has its own (`DriveItem`,
+`ProtonDriveSession`, `DriveFiles` (list, read text, create folders, move, rename, plan and carry out deletions,
+trash, delete, upload, download) in Core (`Core/Api/`), and `SyncFolders` (list, add with the overlap checks,
+remove, run one pass, watch) in Sync (`Sync/Api/`), plus the SDK-free result, problem and option types they use. The
+CLI and the MCP server are built on this API (`info`, `sync` runs and login details still use internals: they show
+SDK details or need the engine's observer). Public signatures never use Proton SDK types: the API has its own (`DriveItem`,
 `TransferOutcome`, `SyncRunResult`, ...). `PublicApiTests` pins the list of public types and fails on an SDK type in
 a public signature; make a type public on purpose, and add it there. `DriveFiles` runs on `IDriveBackend`, so
 `PublicApiBehaviourTests` covers it on `FakeDrive`. Both libraries ship XML docs.
@@ -56,9 +61,9 @@ checking every path and name without changing anything, and their `ExecuteAsync`
 (`IMoveDrive`, `IDeleteDrive`, `IUploadDrive`, `IDownloadDrive`, `IMkdirDrive`), implemented by `SdkDrive` in the
 app (which also holds the SDK's transfer retry loops) and by `FakeDrive`, an in-memory tree, in the tests. The
 services know nothing about sync settings: the move and delete notes take `SyncedFolder` records (Core), which
-`SyncPair.ToSyncedFolder()` provides. The commands only print, ask for confirmation, show progress
-(`IUploadObserver` and `IDownloadObserver` feed `TransferProgress`) and pick the exit code. `info` and `ls` print
-directly; they only read.
+`SyncPair.ToSyncedFolder()` provides. The commands call `DriveFiles` and only print, ask for confirmation, show
+progress (`TransferDisplay` implements `ITransferEvents` and feeds `TransferProgress`) and pick the exit code. `info`
+reads the SDK nodes directly, for details the API does not carry.
 
 The libraries take their folders and identity from `ProtonDriveOptions` (Core): the config folder (session,
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
@@ -77,11 +82,13 @@ The libraries report problems as data and word them neutrally; telling the user 
 Attention notices carry a kind, reason, items and counts (`AttentionNotice`); mkdir returns `MkdirProblem`, upload
 and download throw refusals with a kind (`UploadRefusal`, `DownloadRefusal`) and report per-file `TransferFailure`s,
 and `TextFileReader` returns an outcome. The CLI's wording lives in `CliAttentionText`, `CliMessages`,
-`MkdirCommand.Describe` and `McpServerCommand.DescribeReadFailure`. `AttentionTextTests` fails if Core or Sync code
+`MkdirCommand.Describe`, `McpServerCommand.DescribeReadFailure` and `McpTools`. `AttentionTextTests` fails if Core or Sync code
 names a CLI command or option again, and pins the CLI's notice texts.
 
-Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
-shared by the whole process, so they must not run in parallel.
+Tests are in two projects: `tests/ProtonDrive.Tests` for the libraries (no reference to the CLI) and
+`tests/ProtonDrive.Cli.Tests` for the CLI's wording, exit codes, prompts and MCP tools. The CLI tests link
+`FakeDrive.cs` from the library tests. CLI tests that capture console output (`ConsoleCapture`) belong to
+`[Collection(ConsoleCollection.Name)]`: the console is shared by the whole process, so they must not run in parallel.
 
 **One sync pass** (`SyncEngine.RunPassAsync`):
 

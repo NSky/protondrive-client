@@ -4,7 +4,7 @@ using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Core;
 using NSkyLabs.ProtonDrive.Core.Auth;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 /// <summary>
 /// The libraries report problems as data and in neutral words; what to run or press is up to the app. The CLI's

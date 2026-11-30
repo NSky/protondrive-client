@@ -4,107 +4,55 @@ namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
 /// <summary>
 /// <c>upload &lt;local-path&gt; [remote-folder]</c>: uploads a local file, or a local folder with everything in it, into an
-/// existing remote folder. The rules and checks are in <see cref="UploadService"/>; this prints its plan, shows the
-/// progress and prints the summary.
+/// existing remote folder. The rules and checks are in the library (<see cref="DriveFiles.UploadAsync"/>); this shows
+/// the conflicts or the progress, and the summary.
 /// </summary>
 internal static class UploadCommand
 {
     internal const int MaxConflictsShown = 20;
 
-    public static Task<int> RunAsync(
-        AuthenticatedContext context,
+    public static async Task<int> RunAsync(
+        DriveFiles files,
         string localPathArgument,
         string? remoteFolderArgument,
         bool showProgress,
         CancellationToken cancellationToken)
     {
-        var service = new UploadService(new SdkDrive(DriveBrowser.Create(context)));
-        return RunAsync(service, localPathArgument, remoteFolderArgument, showProgress, cancellationToken);
-    }
-
-    /// <summary>The command with its Proton Drive given, so tests can run it on an in-memory tree.</summary>
-    internal static async Task<int> RunAsync(
-        UploadService service,
-        string localPathArgument,
-        string? remoteFolderArgument,
-        bool showProgress,
-        CancellationToken cancellationToken)
-    {
-        var remotePath = RemotePath.Parse(remoteFolderArgument);
-        var request = await service.PrepareAsync(localPathArgument, remotePath, cancellationToken).ConfigureAwait(false);
-
+        var remotePath = RemotePath.Parse(remoteFolderArgument).ToString();
         Console.Error.WriteLine($"Checking {remotePath} for existing items ...");
-        var plan = await service.PlanAsync(request, cancellationToken).ConfigureAwait(false);
 
-        foreach (var skipped in plan.Skipped)
-        {
-            Console.Error.WriteLine($"Skipping {skipped}");
-        }
+        await using var display = new TransferDisplay("Uploaded", showProgress);
+        var outcome = await files.UploadAsync(localPathArgument, remotePath, display, cancellationToken).ConfigureAwait(false);
 
-        if (plan.Conflicts.Count > 0)
+        if (outcome.Conflicts.Count > 0)
         {
-            Console.Error.WriteLine($"{plan.Conflicts.Count} item(s) already exist on Proton Drive:");
-            foreach (var conflict in plan.Conflicts.Take(MaxConflictsShown))
+            foreach (var skipped in outcome.Skipped)
+            {
+                Console.Error.WriteLine($"Skipping {skipped}");
+            }
+
+            Console.Error.WriteLine($"{outcome.Conflicts.Count} item(s) already exist on Proton Drive:");
+            foreach (var conflict in outcome.Conflicts.Take(MaxConflictsShown))
             {
                 Console.Error.WriteLine($"  {conflict}");
             }
 
-            if (plan.Conflicts.Count > MaxConflictsShown)
+            if (outcome.Conflicts.Count > MaxConflictsShown)
             {
-                Console.Error.WriteLine($"  ... and {plan.Conflicts.Count - MaxConflictsShown} more");
+                Console.Error.WriteLine($"  ... and {outcome.Conflicts.Count - MaxConflictsShown} more");
             }
 
             Console.Error.WriteLine("Nothing was uploaded.");
             return 1;
         }
 
-        UploadResult result;
-        await using (var progress = new TransferProgress("Uploaded", plan.Files.Count, plan.TotalBytes, showProgress))
+        if (outcome.StoppedBecause is { } reason)
         {
-            result = await service.ExecuteAsync(plan, new ProgressObserver(progress), cancellationToken).ConfigureAwait(false);
-            if (result.StoppedBecause is { } reason)
-            {
-                progress.WriteLine(reason);
-                return 1;
-            }
-
-            var summary = $"Uploaded {result.Succeeded} of {plan.Files.Count} file(s), {TransferProgress.FormatBytes(progress.TransferredBytes)} " +
-                $"in {TransferProgress.FormatDuration(progress.Elapsed)} to {remotePath}";
-            if (plan.Skipped.Count > 0)
-            {
-                summary += $"; skipped {plan.Skipped.Count}";
-            }
-
-            if (result.Failed > 0)
-            {
-                summary += $"; {result.Failed} failed";
-            }
-
-            progress.WriteLine(summary);
+            display.WriteLine(reason);
+            return 1;
         }
 
-        return result.Failed == 0 ? 0 : 1;
-    }
-
-    /// <summary>Shows the upload on the transfer display: one line per file in progress, and the log lines.</summary>
-    private sealed class ProgressObserver(TransferProgress progress) : IUploadObserver
-    {
-        public void FoldersCreated(int count) => progress.WriteLine($"Created {count} folder(s).");
-
-        public object? FileStarted(FileToUpload file) => progress.StartFile(file.RemoteDisplayPath, file.File.Length);
-
-        public void Progress(object? token, long uploadedBytes) => ((TransferProgress.FileTransfer)token!).Report(uploadedBytes);
-
-        public void Retrying(FileToUpload file, TimeSpan delay, string reason) =>
-            progress.WriteLine($"Retrying {file.RemoteDisplayPath} in {delay.TotalSeconds:0}s ({reason})");
-
-        public void FileFinished(object? token, FileToUpload file, TransferFailure? failure)
-        {
-            progress.FinishFile((TransferProgress.FileTransfer)token!, succeeded: failure is null);
-            if (failure is not null)
-            {
-                progress.WriteLine($"Failed {file.RemoteDisplayPath}: {failure.Message}");
-            }
-        }
+        display.WriteLine(display.Summary(outcome));
+        return outcome.Succeeded ? 0 : 1;
     }
 }

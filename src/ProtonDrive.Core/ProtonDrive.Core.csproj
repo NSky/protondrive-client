@@ -20,7 +20,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="protondrive" />
     <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Sync" />
-    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Sync.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Cli.Tests" />
   </ItemGroup>
 
 </Project>

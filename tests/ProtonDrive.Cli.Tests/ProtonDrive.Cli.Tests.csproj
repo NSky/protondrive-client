@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The protondrive executable: its wording, exit codes, prompts and the MCP server, on the in-memory drive. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>NSkyLabs.ProtonDrive.Cli.Tests</RootNamespace>
+    <AssemblyName>NSkyLabs.ProtonDrive.Cli.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ProtonDrive.Cli/ProtonDrive.Cli.csproj" />
+    <ProjectReference Include="../../src/ProtonDrive.Sync/ProtonDrive.Sync.csproj" />
+    <ProjectReference Include="../../src/ProtonDrive.Core/ProtonDrive.Core.csproj" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The in-memory Proton Drive the library tests use. -->
+    <Compile Include="../ProtonDrive.Tests/FakeDrive.cs" Link="FakeDrive.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="NSkyLabs.ProtonDrive.Sync" />
+    <Using Include="NSkyLabs.ProtonDrive.Tests" />
+  </ItemGroup>
+
+</Project>

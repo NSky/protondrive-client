@@ -21,7 +21,24 @@ internal static class InfoCommand
 
     private const int LabelWidth = 19;
 
-    public static async Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> pathArguments, CancellationToken cancellationToken)
+    public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> pathArguments, CancellationToken cancellationToken)
+    {
+        return RunAsync(context, pathArguments, Console.Out, Console.Error, TerminalOutput.OutputName, TerminalOutput.Message, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the details to <paramref name="output"/> and missing paths to <paramref name="error"/>, with
+    /// <paramref name="safe"/> applied to every value (<paramref name="safeMessage"/> to errors), so the MCP server can
+    /// collect them without the console.
+    /// </summary>
+    internal static async Task<int> RunAsync(
+        AuthenticatedContext context,
+        IReadOnlyList<string> pathArguments,
+        TextWriter output,
+        TextWriter error,
+        Func<string, string> safe,
+        Func<string, string> safeMessage,
+        CancellationToken cancellationToken)
     {
         var browser = DriveBrowser.Create(context);
         var exitCode = 0;
@@ -37,7 +54,7 @@ internal static class InfoCommand
             catch (RemotePathNotFoundException ex) when (pathArguments.Count > 1)
             {
                 // With several paths, report the missing one and go on with the rest.
-                Console.Error.WriteLine(TerminalOutput.Message(ex.Message));
+                error.WriteLine(safeMessage(ex.Message));
                 exitCode = 1;
                 continue;
             }
@@ -50,12 +67,12 @@ internal static class InfoCommand
 
             if (i > 0)
             {
-                Console.WriteLine();
+                output.WriteLine();
             }
 
             foreach (var (label, value) in Describe(path, node, contents))
             {
-                Console.WriteLine($"{(label + ":").PadRight(LabelWidth)}{TerminalOutput.OutputName(value)}");
+                output.WriteLine($"{(label + ":").PadRight(LabelWidth)}{safe(value)}");
             }
         }
 

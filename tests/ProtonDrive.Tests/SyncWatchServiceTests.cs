@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 public sealed class SyncWatchServiceTests
 {

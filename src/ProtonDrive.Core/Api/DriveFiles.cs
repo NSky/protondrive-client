@@ -1,3 +1,4 @@
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using NSkyLabs.ProtonDrive.Core.Files;
 using Proton.Drive.Sdk.Nodes;
@@ -74,6 +75,41 @@ public sealed record DeleteResult(IReadOnlyList<DeleteProblem> Problems, IReadOn
     public bool Succeeded => Problems.Count == 0 && Items.All(i => i.Deleted);
 }
 
+/// <summary>One item a deletion would delete.</summary>
+public sealed record DeletionItem(string Path, bool IsFolder);
+
+/// <summary>
+/// What a deletion would do, checked before anything is deleted, so an app can ask the user first and then pass it to
+/// <see cref="DriveFiles.DeleteAsync"/>. With <see cref="Problems"/>, nothing may be deleted.
+/// </summary>
+public sealed class DeletionPlan
+{
+    internal DeletionPlan(DeletePlan plan, IReadOnlyList<string> syncNotes)
+    {
+        Plan = plan;
+        SyncNotes = syncNotes;
+    }
+
+    /// <summary>Deleted for good rather than moved to the trash.</summary>
+    public bool Permanent => Plan.Permanent;
+
+    public IReadOnlyList<DeletionItem> Items => [.. Plan.Items.Select(i => new DeletionItem(i.Path.ToString(), i.IsFolder))];
+
+    public IReadOnlyList<DeleteProblem> Problems => Plan.Problems;
+
+    /// <summary>What the next sync does about the deleted items, for those in synced folders.</summary>
+    public IReadOnlyList<string> SyncNotes { get; }
+
+    public bool CanDelete => Plan.CanDelete;
+
+    internal DeletePlan Plan { get; }
+}
+
+/// <summary>What an upload or download is about to transfer, reported before the first file starts.</summary>
+/// <param name="Destination">The remote folder (upload) or local folder (download) the files go into.</param>
+/// <param name="Skipped">Items not transferred, with the reason.</param>
+public sealed record TransferPlan(string Destination, int FileCount, long TotalBytes, IReadOnlyList<string> Skipped);
+
 /// <summary>One file of an upload or download.</summary>
 public sealed record TransferredFile(string RemotePath, string LocalPath, long Size, TransferFailure? Failure)
 {
@@ -104,6 +140,12 @@ public sealed record TransferOutcome
 /// <summary>What an upload or download reports while it runs. Calls come from several threads at once.</summary>
 public interface ITransferEvents
 {
+    /// <summary>Everything was checked and the transfer starts. Not called when an upload is refused for conflicts.</summary>
+    void Planned(TransferPlan plan);
+
+    /// <summary>An upload created the remote folders it needed, before sending files.</summary>
+    void FoldersCreated(int count);
+
     void FileStarted(string remotePath, long size);
 
     void FileProgress(string remotePath, long bytesSoFar);
@@ -146,9 +188,11 @@ public sealed class DriveFiles
         }
 
         var items = new List<DriveItem>();
+        using var activity = Activity.Begin($"Listing {remote}", "items");
         await foreach (var child in Lookup.ListChildrenAsync(folder, cancellationToken).ConfigureAwait(false))
         {
             items.Add(ToItem(Combine(remote, DriveBrowser.GetName(child)), child));
+            activity.Increment();
         }
 
         return [.. items
@@ -172,30 +216,44 @@ public sealed class DriveFiles
 
     /// <summary>
     /// Creates folders, each path on its own. Without <paramref name="parents"/>, the parent must exist and the folder
-    /// must not; with it, missing parents are created and existing folders are fine.
+    /// must not; with it, missing parents are created and existing folders are fine. <paramref name="onEach"/> is told
+    /// about each path as it is done.
     /// </summary>
-    public async Task<IReadOnlyList<FolderCreation>> CreateFoldersAsync(IEnumerable<string> paths, bool parents, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<FolderCreation>> CreateFoldersAsync(
+        IEnumerable<string> paths,
+        bool parents,
+        Action<FolderCreation>? onEach,
+        CancellationToken cancellationToken)
     {
+        static FolderCreation ToCreation(MkdirResult r) => new(r.Path.ToString(), r.Created, r.Problem);
+
         var results = await new MkdirService(_drive)
-            .CreateAsync([.. paths.Select(RemotePath.Parse)], parents, null, cancellationToken)
+            .CreateAsync([.. paths.Select(RemotePath.Parse)], parents, onEach is null ? null : r => onEach(ToCreation(r)), cancellationToken)
             .ConfigureAwait(false);
-        return [.. results.Select(r => new FolderCreation(r.Path.ToString(), r.Created, r.Problem))];
+        return [.. results.Select(ToCreation)];
     }
 
     /// <summary>
     /// Moves items into an existing folder, or one item to a new path (a rename when the folder is the same).
+    /// <paramref name="onMoved"/> is told about each item as it is done.
     /// </summary>
     public Task<MoveResult> MoveAsync(
         IEnumerable<string> sources,
         string destination,
         IReadOnlyList<SyncedFolder>? syncedFolders,
+        Action<MovedItem>? onMoved,
         CancellationToken cancellationToken)
     {
-        return MoveAsync([.. sources.Select(RemotePath.Parse)], RemotePath.Parse(destination), MoveMode.Move, syncedFolders, cancellationToken);
+        return MoveAsync([.. sources.Select(RemotePath.Parse)], RemotePath.Parse(destination), MoveMode.Move, syncedFolders, onMoved, cancellationToken);
     }
 
     /// <summary>Gives an item a new name in its folder. A name taken by anything, also a folder, is refused.</summary>
-    public Task<MoveResult> RenameAsync(string path, string newName, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken)
+    public Task<MoveResult> RenameAsync(
+        string path,
+        string newName,
+        IReadOnlyList<SyncedFolder>? syncedFolders,
+        Action<MovedItem>? onMoved,
+        CancellationToken cancellationToken)
     {
         if (RenameRules.Check(newName) is { } problem)
         {
@@ -205,19 +263,49 @@ public sealed class DriveFiles
 
         var remote = RemotePath.Parse(path);
         var target = remote.IsRoot ? RemotePath.Root : RenameRules.NewPath(remote, newName);
-        return MoveAsync([remote], target, MoveMode.Rename, syncedFolders, cancellationToken);
+        return MoveAsync([remote], target, MoveMode.Rename, syncedFolders, onMoved, cancellationToken);
     }
 
     /// <summary>Moves items to the Proton Drive trash, where they can be restored. Folders need <paramref name="recursive"/>.</summary>
     public Task<DeleteResult> TrashAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken)
     {
-        return DeleteAsync(paths, recursive, permanent: false, syncedFolders, cancellationToken);
+        return PlanAndDeleteAsync(paths, recursive, permanent: false, syncedFolders, cancellationToken);
     }
 
     /// <summary>Deletes items for good: they go to the trash first and are then deleted from it. This cannot be undone.</summary>
     public Task<DeleteResult> DeletePermanentlyAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken)
     {
-        return DeleteAsync(paths, recursive, permanent: true, syncedFolders, cancellationToken);
+        return PlanAndDeleteAsync(paths, recursive, permanent: true, syncedFolders, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks what deleting <paramref name="paths"/> would do, without changing anything: the items, any problems, and
+    /// the sync notes. Show it to the user, then pass it to <see cref="DeleteAsync"/>.
+    /// </summary>
+    public async Task<DeletionPlan> PlanDeletionAsync(
+        IEnumerable<string> paths,
+        bool recursive,
+        bool permanent,
+        IReadOnlyList<SyncedFolder>? syncedFolders,
+        CancellationToken cancellationToken)
+    {
+        var plan = await new DeleteService(_drive)
+            .PlanAsync([.. paths.Select(RemotePath.Parse)], recursive, permanent, cancellationToken)
+            .ConfigureAwait(false);
+        IReadOnlyList<string> notes = plan.CanDelete ? [.. DeleteService.GetSyncNotes(plan, syncedFolders ?? [])] : [];
+        return new DeletionPlan(plan, notes);
+    }
+
+    /// <summary>Carries out a plan from <see cref="PlanDeletionAsync"/>. A plan with problems deletes nothing.</summary>
+    public async Task<DeleteResult> DeleteAsync(DeletionPlan plan, CancellationToken cancellationToken)
+    {
+        if (!plan.CanDelete)
+        {
+            return new DeleteResult(plan.Problems, [], []);
+        }
+
+        var results = await new DeleteService(_drive).ExecuteAsync(plan.Plan, cancellationToken).ConfigureAwait(false);
+        return new DeleteResult([], [.. results.Select(r => new DeletedItem(r.Item.Path.ToString(), r.Item.IsFolder, r.FailedAt, r.Error))], plan.SyncNotes);
     }
 
     /// <summary>
@@ -235,6 +323,7 @@ public sealed class DriveFiles
             return new TransferOutcome { Conflicts = plan.Conflicts, Skipped = plan.Skipped };
         }
 
+        events?.Planned(new TransferPlan(request.TargetPath.ToString(), plan.Files.Count, plan.TotalBytes, plan.Skipped));
         var result = await service.ExecuteAsync(plan, new UploadEvents(events), cancellationToken).ConfigureAwait(false);
         return new TransferOutcome
         {
@@ -254,6 +343,7 @@ public sealed class DriveFiles
         var service = new DownloadService(_drive);
         var request = await service.PrepareAsync(RemotePath.Parse(remotePath), localFolder, cancellationToken).ConfigureAwait(false);
         var plan = await service.PlanAsync(request, cancellationToken).ConfigureAwait(false);
+        events?.Planned(new TransferPlan(plan.LocalFolder, plan.Files.Count, plan.TotalBytes, plan.Skipped));
         var result = await service.ExecuteAsync(plan, new DownloadEvents(events), cancellationToken).ConfigureAwait(false);
         return new TransferOutcome
         {
@@ -268,8 +358,11 @@ public sealed class DriveFiles
         RemotePath destination,
         MoveMode mode,
         IReadOnlyList<SyncedFolder>? syncedFolders,
+        Action<MovedItem>? onMoved,
         CancellationToken cancellationToken)
     {
+        static MovedItem ToMoved(MoveItemResult r) => new(r.Item.Source.ToString(), r.Item.Target, r.Error);
+
         var service = new MoveService(_drive);
         var plan = await service.PlanAsync(sources, destination, mode, cancellationToken).ConfigureAwait(false);
         if (!plan.CanMove)
@@ -278,27 +371,19 @@ public sealed class DriveFiles
         }
 
         var notes = MoveService.GetSyncNotes(plan, syncedFolders ?? []).ToList();
-        var results = await service.ExecuteAsync(plan, null, cancellationToken).ConfigureAwait(false);
-        return new MoveResult([], [.. results.Select(r => new MovedItem(r.Item.Source.ToString(), r.Item.Target, r.Error))], notes);
+        var results = await service.ExecuteAsync(plan, onMoved is null ? null : r => onMoved(ToMoved(r)), cancellationToken).ConfigureAwait(false);
+        return new MoveResult([], [.. results.Select(ToMoved)], notes);
     }
 
-    private async Task<DeleteResult> DeleteAsync(
+    private async Task<DeleteResult> PlanAndDeleteAsync(
         IEnumerable<string> paths,
         bool recursive,
         bool permanent,
         IReadOnlyList<SyncedFolder>? syncedFolders,
         CancellationToken cancellationToken)
     {
-        var service = new DeleteService(_drive);
-        var plan = await service.PlanAsync([.. paths.Select(RemotePath.Parse)], recursive, permanent, cancellationToken).ConfigureAwait(false);
-        if (!plan.CanDelete)
-        {
-            return new DeleteResult(plan.Problems, [], []);
-        }
-
-        var notes = DeleteService.GetSyncNotes(plan, syncedFolders ?? []).ToList();
-        var results = await service.ExecuteAsync(plan, cancellationToken).ConfigureAwait(false);
-        return new DeleteResult([], [.. results.Select(r => new DeletedItem(r.Item.Path.ToString(), r.Item.IsFolder, r.FailedAt, r.Error))], notes);
+        var plan = await PlanDeletionAsync(paths, recursive, permanent, syncedFolders, cancellationToken).ConfigureAwait(false);
+        return await DeleteAsync(plan, cancellationToken).ConfigureAwait(false);
     }
 
     internal static DriveItem ToItem(string path, Node node)
@@ -333,9 +418,7 @@ public sealed class DriveFiles
 
     private sealed class UploadEvents(ITransferEvents? events) : IUploadObserver
     {
-        public void FoldersCreated(int count)
-        {
-        }
+        public void FoldersCreated(int count) => events?.FoldersCreated(count);
 
         public object? FileStarted(FileToUpload file)
         {

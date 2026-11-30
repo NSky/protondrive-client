@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using NSkyLabs.ProtonDrive.Core.Auth;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>
 /// Two clients sharing one session file refresh at the same time against a fake server that, like Proton's,

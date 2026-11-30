@@ -5,6 +5,7 @@
     <Project Path="src/ProtonDrive.Cli/ProtonDrive.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/ProtonDrive.Sync.Tests/ProtonDrive.Sync.Tests.csproj" />
+    <Project Path="tests/ProtonDrive.Tests/ProtonDrive.Tests.csproj" />
+    <Project Path="tests/ProtonDrive.Cli.Tests/ProtonDrive.Cli.Tests.csproj" />
   </Folder>
 </Solution>

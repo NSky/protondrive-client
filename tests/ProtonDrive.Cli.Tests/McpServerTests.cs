@@ -1,13 +1,23 @@
 using System.Text;
+using ModelContextProtocol.Protocol;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Files;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 [Collection(ConsoleCollection.Name)]
 public sealed class McpServerTests : IDisposable
 {
     private readonly string _temp = Directory.CreateTempSubdirectory("protondrive-mcp-tests-").FullName;
+    private readonly FakeDrive _drive = new();
+
+    public McpServerTests()
+    {
+        // /Work/, /Work/Empty/, /Work/notes.txt
+        _drive.Folder("/Work");
+        _drive.Folder("/Work/Empty");
+        _drive.File("/Work/notes.txt", "hello");
+    }
 
     public void Dispose() => Directory.Delete(_temp, recursive: true);
 
@@ -170,33 +180,114 @@ public sealed class McpServerTests : IDisposable
         Assert.True(stream.LimitExceeded);
     }
 
+    // ---- The tools, on the in-memory drive ----
+
     [Fact]
-    public async Task A_command_s_output_is_captured_and_the_console_restored()
+    public async Task Folders_are_listed_inside_the_root()
     {
-        var (output, error) = (Console.Out, Console.Error);
+        var tools = Tools(root: "/Work");
 
-        var (exitCode, text) = await CommandCapture.RunAsync(
-            () =>
-            {
-                Console.WriteLine("to stdout");
-                Console.Error.WriteLine("to stderr");
-                return Task.FromResult(3);
-            },
-            CancellationToken.None);
+        var listed = await tools.ListFolderAsync("/", Ct);
+        var empty = await tools.ListFolderAsync("Empty", Ct);
 
-        Assert.Equal(3, exitCode);
-        Assert.Equal($"to stdout{Environment.NewLine}to stderr", text);
-        Assert.Same(output, Console.Out);
-        Assert.Same(error, Console.Error);
+        Assert.False(listed.IsError);
+        Assert.Matches(@"^d  \S+ \S+     -  Empty/\n-  \S+ \S+   5 B  notes\.txt$", Text(listed));
+        Assert.Equal("/Work/Empty: empty folder", Text(empty));
     }
 
     [Fact]
-    public async Task A_command_that_throws_becomes_an_error_message()
+    public async Task A_missing_path_is_an_error_result_not_an_exception()
     {
-        var (exitCode, text) = await CommandCapture.RunAsync(() => throw new InvalidOperationException("boom"), CancellationToken.None);
+        var result = await Tools().ListFolderAsync("/nope", Ct);
 
-        Assert.Equal(1, exitCode);
-        Assert.Equal("Error: boom", text);
+        Assert.True(result.IsError);
+        Assert.Contains("/nope", Text(result));
+    }
+
+    [Fact]
+    public async Task Text_is_returned_exactly_and_folders_are_refused_in_the_server_s_words()
+    {
+        var tools = Tools();
+
+        Assert.Equal("hello", Text(await tools.ReadTextFileAsync("/Work/notes.txt", Ct)));
+
+        var folder = await tools.ReadTextFileAsync("/Work", Ct);
+        Assert.True(folder.IsError);
+        Assert.Equal("/Work is a folder. Use list_folder to see what is in it.", Text(folder));
+    }
+
+    [Fact]
+    public async Task Messages_name_the_tools_parameters_not_command_line_options()
+    {
+        var tools = Tools();
+
+        var trash = await tools.TrashAsync(["/Work/Empty"], recursive: false, Ct);
+        var mkdir = await tools.CreateFolderAsync(["/Missing/New"], parents: false, Ct);
+        var rename = await tools.RenameAsync("/Work/notes.txt", "a/b", Ct);
+
+        Assert.EndsWith("Nothing was moved to the trash. To trash folders with everything in them, set recursive to true.", Text(trash));
+        Assert.Equal("/Missing does not exist. Set parents to true to create missing parent folders.", Text(mkdir));
+        Assert.Equal("The new name cannot contain '/'. To move an item to another folder, use the move tool.", Text(rename));
+        Assert.All([trash, mkdir, rename], r => Assert.True(r.IsError));
+        Assert.DoesNotContain("--", Text(trash) + Text(mkdir) + Text(rename));
+        Assert.True(_drive.Exists("/Work/Empty"));
+    }
+
+    [Fact]
+    public async Task Changes_report_each_item_and_a_taken_name_moves_nothing()
+    {
+        var tools = Tools();
+
+        var moved = await tools.MoveAsync(["/Work/notes.txt"], "/Work/Empty", Ct);
+        _drive.File("/Work/notes.txt", "again");
+        var taken = await tools.MoveAsync(["/Work/notes.txt"], "/Work/Empty", Ct);
+        var trashed = await tools.TrashAsync(["/Work/Empty/notes.txt"], recursive: false, Ct);
+
+        Assert.Equal("Moved /Work/notes.txt -> /Work/Empty/notes.txt", Text(moved));
+        Assert.True(taken.IsError);
+        Assert.EndsWith("Nothing was moved.", Text(taken));
+        Assert.Equal("Moved /Work/Empty/notes.txt to the trash", Text(trashed));
+    }
+
+    [Fact]
+    public async Task Files_go_up_and_down_only_through_the_local_folder()
+    {
+        var tools = Tools();
+        File.WriteAllText(Path.Join(_temp, "up.txt"), "up");
+
+        var up = await tools.UploadAsync("up.txt", "/Work", Ct);
+        var down = await tools.DownloadAsync("/Work/notes.txt", "saved", Ct);
+        var outside = await tools.UploadAsync("/etc/hostname", "/Work", Ct);
+
+        Assert.Equal("Uploaded 1 of 1 file(s), 2 bytes, to /Work.", Text(up));
+        Assert.Equal($"Downloaded 1 of 1 file(s), 5 bytes, to {Path.Join(_temp, "saved")}.", Text(down));
+        Assert.Equal("hello", File.ReadAllText(Path.Join(_temp, "saved", "notes.txt")));
+        Assert.True(outside.IsError);
+        Assert.Contains("outside the local folder", Text(outside));
+    }
+
+    [Fact]
+    public async Task Tools_never_write_to_the_console()
+    {
+        var tools = Tools();
+        var (output, error) = (Console.Out, Console.Error);
+        var console = new StringWriter();
+        Console.SetOut(console);
+        Console.SetError(console);
+        try
+        {
+            await tools.ListFolderAsync("/Work", Ct);
+            await tools.CreateFolderAsync(["/Work/New"], parents: false, Ct);
+            await tools.TrashAsync(["/Work/New"], recursive: true, Ct);
+            await tools.ListFolderAsync("/nope", Ct);
+        }
+        finally
+        {
+            Console.SetOut(output);
+            Console.SetError(error);
+        }
+
+        Assert.Equal(string.Empty, console.ToString());
     }
 
     [Fact]
@@ -236,6 +327,13 @@ public sealed class McpServerTests : IDisposable
         var required = trash.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.Equal(["paths"], required);
     }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private McpTools Tools(string? root = null) =>
+        new(new McpDrive(new DriveFiles(_drive), () => [], null), new McpOptions(), new McpPaths(root, _temp));
+
+    private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 
     private static List<string> Names(McpOptions options, McpPaths paths)
     {

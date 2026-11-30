@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NSkyLabs.ProtonDrive.Core.Auth;
 
-namespace NSkyLabs.ProtonDrive.Sync.Tests;
+namespace NSkyLabs.ProtonDrive.Tests;
 
 /// <summary>Saving the session as plain JSON or encrypted, and switching between the two.</summary>
 public sealed class SessionStoreTests : IDisposable
