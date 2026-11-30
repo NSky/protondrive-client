@@ -16,6 +16,20 @@ folders.
 > damage to your account or other harm resulting from its use. The sync feature changes and deletes files on
 > both sides: keep independent backups of anything important. See [Disclaimer](#disclaimer).
 
+## Contents
+
+- [What it is, and what it isn't](#what-it-is-and-what-it-isnt)
+- [Features](#features)
+- [Install](#install)
+  - [Background sync for each user](#background-sync-for-each-user)
+- [Building from source](#building-from-source) ([BUILDING.md](BUILDING.md))
+- [Commands](#commands) ([COMMANDS.md](COMMANDS.md))
+- [AI assistants (MCP)](#ai-assistants-mcp)
+- [Sync](#sync) ([SYNC.md](SYNC.md))
+- [Where data is stored](#where-data-is-stored)
+- [Application identification](#application-identification)
+- [Disclaimer](#disclaimer)
+
 ## What it is, and what it isn't
 
 - **Not an rclone wrapper, and not a reverse-engineered client.** It does not re-implement Proton's API or
@@ -44,8 +58,8 @@ synchronization engine. protondrive brings that sync to the Linux terminal.
 | **Two-way folder sync** | ❌ | ✅ |
 | **Background sync** | ❌ | ✅ |
 | **AI assistants** (MCP server) | ❌ | ✅ |
-| **Saved login encrypted** | ✅ | ✅ |
 | **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
+| **Saved login encrypted** | ✅ | ✅ |
 | **Windows and macOS** | ✅ | ❌ |
 | **Made and supported by Proton** | ✅ | ❌ |
 
@@ -156,7 +170,7 @@ See [BUILDING.md](BUILDING.md): prerequisites, the Proton packages, build and in
 | `sync add\|remove\|list\|status` | | Choose which folders to sync (see [Sync](#sync)) |
 | `sync [--watch]` | | Sync once, or continuously |
 | `service enable\|disable\|status` | | Sync in the background as your own systemd service |
-| `mcp` | | Let an AI assistant use Proton Drive (see [AI assistants (MCP)](#ai-assistants-mcp)) |
+| `mcp` | | Let an AI assistant use Proton Drive (see [AI assistants MCP](#ai-assistants-mcp)) |
 | `version`, `help` | | Show the version, or the help |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same. Every option, the progress display
