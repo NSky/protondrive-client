@@ -112,7 +112,7 @@ feed every 30 s, and runs a full scan every 15 min.
 
 `SyncPlanner` and `SyncSafety` are pure, and most unit tests target them.
 
-Sync invariants worth preserving (README "Sync" section has the full rules):
+Sync invariants worth preserving (`SYNC.md` has the full rules):
 
 - Nothing is deleted permanently. Remote deletions go to the Proton Drive trash, local ones to
   `<folder>/.protondrive/trash/<date>/`.
@@ -143,7 +143,7 @@ Exit codes the units rely on:
 - The version lives only in `Directory.Build.props` (`<Version>`).
 - Every user-visible change gets an entry in `CHANGELOG.md` (Keep a Changelog, with a bold one-line summary per
   entry).
-- `README.md` documents behaviour in detail, with each command's rules in `COMMANDS.md` (installed with the README)
+- `README.md` documents behaviour in detail, with each command's rules in `COMMANDS.md` and the sync rules in `SYNC.md` (both installed with the README)
   and building, packages, releases and projects in `BUILDING.md`. Update them along with behaviour changes.
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it builds and tests linux-x64 and linux-arm64,
   builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), publishes the GitHub release,

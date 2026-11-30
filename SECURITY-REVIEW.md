@@ -52,7 +52,7 @@ fixed in version 0.2.10; see [Hardening notes](#hardening-notes).
   (`src/ProtonDrive.Core/Auth/SessionStore.cs`, `WriteAtomically`). New configuration and state folders are created
   with mode `0700` (`src/ProtonDrive.Core/PrivateDirectory.cs`).
 - **Optional encryption at rest.** `protondrive session encrypt` encrypts the session with `systemd-creds`, bound
-  to this computer and your user, and to the TPM when there is one. The session goes to `systemd-creds` on standard
+  to your computer and your user, and to the TPM when there is one. The session goes to `systemd-creds` on standard
   input and comes back on standard output. It is never on a command line or in a temporary file. Encryption is
   switched on only after a test decryption matches (`src/ProtonDrive.Core/Auth/SessionProtector.cs`,
   `SessionStore.SetEncrypted`). This protects copies of the file, for example in backups or on another computer.

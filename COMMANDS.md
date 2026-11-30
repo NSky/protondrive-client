@@ -1,7 +1,7 @@
 # protondrive commands
 
 Every command in detail. The [README](README.md) has the short list, and the sections on
-[sync](README.md#sync) and [AI assistants](README.md#ai-assistants-mcp).
+[sync](SYNC.md) and [AI assistants](README.md#ai-assistants-mcp).
 
 ## All commands
 

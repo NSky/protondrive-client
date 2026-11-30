@@ -66,7 +66,7 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 
 | Make target | What it does |
 | --- | --- |
-| `make` | Self-contained release build for this machine's architecture into `artifacts/protondrive-<version>-<rid>/` (`RID=linux-arm64` to choose) |
+| `make` | Self-contained release build for your computer's architecture into `artifacts/protondrive-<version>-<rid>/` (`RID=linux-arm64` to choose) |
 | `sudo make install` / `sudo make uninstall` | Install or remove it system-wide (`PREFIX`, `DESTDIR`) |
 | `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
 | `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |

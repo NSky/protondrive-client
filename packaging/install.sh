@@ -13,7 +13,7 @@
 #   /usr/local/lib/protondrive/            the program (self-contained: no .NET runtime needed)
 #   /usr/local/bin/protondrive             symlink to it
 #   /usr/local/lib/systemd/user/           systemd *user* units, one instance per user who enables them
-#   /usr/local/share/doc/protondrive/      README, command reference, license
+#   /usr/local/share/doc/protondrive/      README, command and sync reference, license
 #   /usr/local/share/licenses/protondrive/ license
 #   /etc/profile.d/protondrive.sh          shows sync problems when a user opens a terminal (prints nothing otherwise)
 #
@@ -100,7 +100,7 @@ install_files() {
         chmod 644 "$DESTDIR$UNITDIR/$unit"
     done
 
-    install -m 644 "$SOURCE/README.md" "$SOURCE/COMMANDS.md" "$SOURCE/LICENSE" "$DESTDIR$DOCDIR/"
+    install -m 644 "$SOURCE/README.md" "$SOURCE/COMMANDS.md" "$SOURCE/SYNC.md" "$SOURCE/LICENSE" "$DESTDIR$DOCDIR/"
     install -m 644 "$SOURCE/LICENSE" "$DESTDIR$LICENSEDIR/"
     install -d -m 755 "$(dirname -- "$DESTDIR$PROFILE_SCRIPT")"
     install -m 644 "$SOURCE/profile.d/protondrive.sh" "$DESTDIR$PROFILE_SCRIPT"
