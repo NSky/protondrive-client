@@ -5,7 +5,7 @@
 
 # protondrive-client
 
-Unofficial command-line client for Proton Drive, written in C# on top of the
+Command-line client (CLI) for Proton Drive, written in C# on top of the
 [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with bidirectional synchronization of local
 folders.
 
@@ -35,27 +35,24 @@ folders.
 
 ## Compared with Proton's official CLI
 
-Since June 2026, Proton has its own [Proton Drive CLI](https://proton.me/support/drive-cli) (`proton-drive`). If
-it does what you need, prefer it: it is Proton's, and Proton supports it. This client is for what it does not
-do, mainly two-way folder sync on Linux. As Proton's
-[announcement](https://proton.me/blog/proton-drive-cli) puts it, only Proton's apps "include a full synchronization
-engine". Details of the official CLI are from Proton's pages as of November 2026; it is at version 0.x and changing.
+Proton's own [Proton Drive CLI](https://proton.me/support/drive-cli) (June 2026) runs only when you run a command:
+as its [announcement](https://proton.me/blog/proton-drive-cli) says, only Proton's apps "include a full
+synchronization engine". protondrive brings that sync to the Linux terminal.
 
-| | Proton Drive CLI (official) | protondrive (this project) |
-| --- | --- | --- |
-| Made by | Proton AG, supported by Proton | An independent developer, not affiliated with Proton |
-| Built on | Proton Drive SDK (TypeScript, packaged with Bun) | Proton Drive SDK (C#, .NET) |
-| Platforms | Windows, macOS, Linux | Linux only (x86-64, ARM64) |
-| Install | One executable from [proton.me](https://proton.me/drive/download) | `.deb`, `.rpm`, AUR, or an archive (see [Install](#install)) |
-| Sign-in | In the browser, also from another device | In the terminal: password, 2FA code, mailbox password. No CAPTCHA yet |
-| Saved login | The system keychain (libsecret on Linux) | A file in `~/.config/protondrive`, optionally encrypted with `systemd-creds` |
-| Files | List, upload, download, trash | `ls`, `info`, `upload`, `download`, `mkdir`, `move`, `rename`, `delete` (to the trash or permanently) |
-| Uploading over an existing name | Chosen per upload (`--conflict-strategy`, such as `skip`) | Never: nothing is uploaded if any name is taken |
-| Sharing, invitations, public links | Yes | No |
-| Two-way folder sync | No: it runs only when you run a command | Yes: once, or continuously as a per-user systemd service |
-| Output for scripts | `--json` | Plain text and exit codes |
-| AI assistants (MCP) | Not offered | `protondrive mcp` (see [AI assistants (MCP)](#ai-assistants-mcp)) |
-| Business plans | Included in Proton for Business | No business-specific features |
+| | Proton Drive CLI | protondrive |
+| --- | :---: | :---: |
+| Upload, download, list, trash | ✅ | ✅ |
+| Create folders, move, rename | — | ✅ |
+| **Two-way folder sync** | ❌ | ✅ |
+| **Continuous background sync** (systemd service) | ❌ | ✅ |
+| **AI assistants** (MCP server) | ❌ | ✅ |
+| Linux packages (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
+| Sharing and public links | ✅ | ❌ |
+| Windows and macOS | ✅ | ❌ |
+| Made and supported by Proton | ✅ | ❌ |
+
+A dash means Proton's pages don't mention it. Compared with the official CLI as of November 2026 (version 0.x, still
+changing).
 
 ## Status
 
