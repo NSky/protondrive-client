@@ -1,0 +1,116 @@
+# Building protondrive from source
+
+How to build and install protondrive from this repository, how the Proton packages it needs are built, how
+releases are made, and how the code is organized. For using it, see the [README](README.md).
+
+## Prerequisites
+
+- .NET SDK 10
+
+## Proton packages
+
+The Proton packages are not published on nuget.org. They come from the GitHub Packages feed
+`https://nuget.pkg.github.com/NSky/index.json`, where GitHub Actions workflows publish them:
+
+| Package | Built from | By |
+| --- | --- | --- |
+| `Proton.Sdk`, `Proton.Drive.Sdk`, `Proton.Drive.Sdk.Account` | [ProtonDriveApps/sdk](https://github.com/ProtonDriveApps/sdk) release tags, unchanged | `.github/workflows/proton-drive-sdk.yml` in this repository |
+| `Proton.Cryptography` (linux-x64, linux-arm64) | [ProtonDriveApps/dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto), unchanged | `.github/workflows/proton-cryptography.yml` in this repository |
+
+**`Proton.Cryptography`** is built here straight from Proton's repository. Every Monday the workflow checks whether
+Proton's `main` branch has commits that the latest published package was not built from. If it has, it builds the
+native library for each runtime, runs Proton's tests, and publishes the next patch version (0.40.1, then 0.40.2, …).
+Proton's repository has no version numbers of its own, so these are this feed's. Each package's release notes name
+the exact upstream commit, which is how the next check knows what was built. It can also be run by hand from the
+Actions tab, for any upstream branch, tag or commit, with a chosen version, and with or without publishing. A new
+package version is not used until the version in `ProtonDrive.Core.csproj` is raised. Publishing needs this
+repository to have the **Write** role on the package (package settings, **Manage Actions access**). GitHub turns
+off scheduled workflows in a repository with no activity for 60 days; re-enable it on the Actions tab if that happens.
+
+**The SDK packages** are built here from Proton's C# releases. Every Monday, after the `Proton.Cryptography` check,
+the workflow looks for Proton's latest `cs/vX.Y.Z` tag and, if that version is not on the feed yet, builds the three
+packages with Proton's version number (so `cs/v0.33.1` becomes 0.33.1). The sources are unchanged; only the build
+setup differs: `nuget.config` is replaced so that `Proton.Cryptography` comes from this feed, and Proton's NuGet lock
+files are not used, because they pin Proton's own build of `Proton.Cryptography`. The SDK is built with the Rust
+crypto backend, like Proton's own packages. The check stops with an error if the feed does not have the
+`Proton.Cryptography` version that release needs (`RustCryptoVersion` in Proton's `config/cs/Packages.props`); build
+it first with the `Proton.Cryptography` workflow and that version. Run by hand, the workflow builds any upstream ref;
+one that is not a release tag needs an explicit version. Publishing needs the **Write** role on each of the three
+packages, as above.
+
+Both workflows share `.github/scripts/proton-package.sh`: it reads the feed, packs with the upstream repository and
+commit recorded, checks the packages and pushes them.
+
+Their versions are set in `src/ProtonDrive.Core/ProtonDrive.Core.csproj`, like any other package version (`Proton.Sdk`
+comes with `Proton.Drive.Sdk`). Keep `Proton.Drive.Sdk` and `Proton.Drive.Sdk.Account` at the same version.
+
+`nuget.config` sends every `Proton.*` package to that feed and everything else to nuget.org.
+
+GitHub Packages requires authentication even for public packages. Create a classic personal access token
+with the `read:packages` scope and export it before restoring:
+
+```bash
+export NUGET_GITHUB_USER=<your GitHub username>
+export NUGET_GITHUB_TOKEN=<token>
+```
+
+## Build and run
+
+```bash
+dotnet build
+dotnet run --project src/ProtonDrive.Cli -- login
+dotnet run --project src/ProtonDrive.Cli -- whoami
+```
+
+The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
+
+| Make target | What it does |
+| --- | --- |
+| `make` | Self-contained release build for this machine's architecture into `artifacts/protondrive-<version>-<rid>/` (`RID=linux-arm64` to choose) |
+| `sudo make install` / `sudo make uninstall` | Install or remove it system-wide (`PREFIX`, `DESTDIR`) |
+| `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
+| `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |
+| `make test` | Run the unit tests (sync planner, session refresh) |
+
+## Releases
+
+Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
+`.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
+installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
+container), and publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
+packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
+access**).
+
+The release notes are the version's section of `CHANGELOG.md`, followed by a link to the full list of changes since
+the previous version and the notice that it is unofficial and provided as is; `packaging/release-notes.sh <version>` prints them. Before tagging, change
+the version's heading from `Unreleased` to the release date (`## [0.2.7] - 2026-11-27`): the workflow refuses a tag
+whose section is missing or still marked `Unreleased`, before building anything.
+
+After publishing the release, the workflow updates the AUR package
+[`nsky-protondrive-client-bin`](https://aur.archlinux.org/packages/nsky-protondrive-client-bin) with
+`packaging/aur/update-aur.sh`. In an Arch Linux container, the script sets the new `pkgver`, computes the
+checksums from the archives it just built, regenerates `.SRCINFO`, test-builds and runs the package, and pushes.
+The package's install script (the messages pacman shows after installing and before removing) is kept here as
+`packaging/aur/nsky-protondrive-client-bin.install` and copied into the AUR package each time. If only that file
+changed for a version already on the AUR, the script raises `pkgrel` so users get it.
+This needs:
+
+- the repository secret `AUR_SSH_PRIVATE_KEY`: the private half of an SSH key whose public half is added to the
+  AUR account that maintains the package (AUR **My Account**, **SSH Public Key**);
+- optionally, the repository variables `AUR_GIT_NAME` and `AUR_GIT_EMAIL` for the author of the AUR commit
+  (by default the GitHub owner name and its noreply address).
+
+To check an update by hand without pushing (on Arch), run
+`packaging/aur/update-aur.sh <version> <folder with both archives>`.
+
+## Projects
+
+All namespaces start with `NSkyLabs.ProtonDrive`.
+
+| Project | Contents |
+| --- | --- |
+| `src/ProtonDrive.Core` | Library: login and session, Drive navigation, the file operations (list, move, delete, upload, download, ...). No console output |
+| `src/ProtonDrive.Sync` | Library: the sync engine (state database, local and remote scanning, planner, executor, watch mode) and the synced folders. No console output |
+| `src/ProtonDrive.Cli` | The `protondrive` command and its MCP server: argument parsing, prompts, progress and messages, on top of the two libraries |
+| `tests/ProtonDrive.Tests` | Unit tests of the libraries |
+| `tests/ProtonDrive.Cli.Tests` | Unit tests of the command: messages, exit codes, prompts, the MCP tools |

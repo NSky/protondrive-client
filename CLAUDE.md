@@ -143,7 +143,8 @@ Exit codes the units rely on:
 - The version lives only in `Directory.Build.props` (`<Version>`).
 - Every user-visible change gets an entry in `CHANGELOG.md` (Keep a Changelog, with a bold one-line summary per
   entry).
-- `README.md` documents behaviour in detail. Update it along with behaviour changes.
+- `README.md` documents behaviour in detail, with each command's rules in `COMMANDS.md` (installed with the README)
+  and building, packages, releases and projects in `BUILDING.md`. Update them along with behaviour changes.
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it builds and tests linux-x64 and linux-arm64,
   builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), publishes the GitHub release,
   and updates the AUR package via `packaging/aur/update-aur.sh`.

@@ -127,7 +127,7 @@ folders. No user data is ever written into a unit. `protondrive service enable` 
   repositories, at Proton's commits and release tags, without changing the sources. Each package records the exact
   Proton commit it was built from, and links to the workflow run that built it. Two build settings differ from
   Proton's own build: the package source configuration, and lock files being off. README,
-  [Proton packages](README.md#proton-packages), explains why. You do have to trust that build pipeline.
+  [Proton packages](BUILDING.md#proton-packages), explains why. You do have to trust that build pipeline.
   You can check it: every build log is public, and you can rebuild the packages yourself from the same commits.
 
 ## Hardening notes
