@@ -22,4 +22,8 @@
     <Using Include="NSkyLabs.ProtonDrive.Core.Drive" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+  </ItemGroup>
+
 </Project>

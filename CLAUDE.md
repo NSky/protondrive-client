@@ -35,7 +35,8 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 - **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch`
   (no command-line library). Subfolders: `Drive/` (file commands), `Sync/`, `Service/` (systemd units, update
   restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file, desktop notifications,
-  systemd status).
+  systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools run the file commands with their
+  output captured; stdout carries the protocol, so nothing else may write to it).
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 

@@ -48,6 +48,7 @@ folders.
 | Create folders (`mkdir`) | ✅ |
 | Move or rename files and folders (`move`, `rename`), never overwriting | ✅ |
 | Bidirectional sync of local folders (`sync`), once or continuously (`--watch`) | ✅ |
+| MCP server for AI assistants (`mcp`), over stdio only | ✅ |
 
 ## Install
 
@@ -267,6 +268,7 @@ All namespaces start with `NSkyLabs.ProtonDrive`.
 | `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed |
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |
+| `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [AI assistants (MCP)](#ai-assistants-mcp)) |
 | `service enable [--timer]`, `service disable`, `service status` | Sync in the background as your own systemd user service, also after logging out |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same.
@@ -396,6 +398,63 @@ Version ID:        …
   a synced folder itself, syncing that folder stops until it is restored or the pair is removed. Both cases are
   pointed out before you confirm.
 - Exit code 1 if any item could not be deleted or you answered no.
+
+## AI assistants (MCP)
+
+`protondrive mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. AI clients such as Claude
+Code, Claude Desktop or Cursor start it themselves and talk to it over stdin and stdout. It **never listens on the
+network**, so nothing else on this computer, and no web page, can reach it. It uses the login from `protondrive
+login`, and runs safely alongside the sync service.
+
+**What leaves this computer.** Files are decrypted here, but whatever a tool returns goes to the AI client, and with
+a model in the cloud, to its provider: folder listings and file names, and with `read_text_file`, file contents. To
+keep contents away from the model, use `--no-content`. The model can still use `upload` and `download`, which copy
+files between Proton Drive and `--local-dir` without returning what is in them. Only a model running on this
+computer keeps everything local.
+
+| Tool | Does | Offered |
+| --- | --- | --- |
+| `list_folder` | List one level of a folder | always |
+| `get_info` | Everything about files or folders, like `info` | always |
+| `read_text_file` | Return a UTF-8 text file's contents, up to `--max-read` (default 1 MB) | without `--no-content` |
+| `download` | Download a file or folder into `--local-dir` | with `--local-dir` |
+| `upload` | Upload from `--local-dir` into a folder | with `--local-dir`, without `--read-only` |
+| `create_folder`, `move`, `rename` | Like `mkdir`, `move`, `rename` | without `--read-only` |
+| `trash` | Move items to the Proton Drive trash (folders need `recursive`) | without `--read-only` |
+
+- Each tool runs the matching command, with the same rules: **nothing is overwritten**, and moves in synced folders
+  say what the next sync does. **Nothing can be deleted permanently**: there is no tool for it.
+- `--read-only` offers no tool that changes Proton Drive (`download` still writes into `--local-dir`).
+- `--root <path>` limits the server to one folder, which tools see as `/`. Paths cannot leave it (`..` stops at it),
+  and the folder itself cannot be moved, renamed or trashed.
+- `--local-dir <folder>` is the only local folder `upload` and `download` may use; without it, the server cannot read
+  or write local files at all. Symbolic links that lead out of the folder are refused.
+- Tools run one at a time. `trash` is marked destructive, and the read tools read-only, so clients can ask you
+  before running the others.
+- The model is told to treat file names and contents as data, not instructions. A document can still contain text
+  written to mislead it, so prefer `--root`, `--read-only` and `--no-content` where they fit.
+
+Claude Code:
+
+```bash
+claude mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
+
+```json
+{
+  "mcpServers": {
+    "protondrive": {
+      "command": "protondrive",
+      "args": ["mcp", "--root", "/Shared with AI", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+If the session ends, the tools say so; run `protondrive login`, then restart the server from the client. Messages
+the server logs go to stderr, which clients keep as its log.
 
 ## Sync
 

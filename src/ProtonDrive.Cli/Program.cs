@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NSkyLabs.ProtonDrive.Cli.Drive;
+using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Cli.Service;
 using NSkyLabs.ProtonDrive.Cli.Session;
 using NSkyLabs.ProtonDrive.Cli.Sync;
@@ -25,7 +26,9 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
 TerminalOutput.Install();
 
 // What a long step is doing: a live status line on a terminal, an occasional line in logs.
-await using var activityStatus = ActivityStatus.Start(showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet"));
+// No live line for the MCP server: its stderr is the client's log, not a terminal anyone watches.
+await using var activityStatus = ActivityStatus.Start(
+    showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet") && args.FirstOrDefault() != "mcp");
 
 var sessionStore = new SessionStore(AppInfo.ConfigDirectory);
 var auth = new AuthService(sessionStore);
@@ -207,6 +210,9 @@ try
         case "sync":
             return await SyncCommand.RunAsync(auth, args[1..], cts.Token);
 
+        case "mcp":
+            return await McpServerCommand.RunAsync(auth, args[1..], cts.Token);
+
         case "service":
             return ServiceCommand.Run(args[1..], sessionStore);
 
@@ -356,6 +362,15 @@ static void PrintHelp()
               --timer                   sync every 15 minutes instead of continuously
           service disable             Stop background sync
           service status              Show the state of background sync
+
+        {H("AI assistants (MCP)")}
+          mcp                         Run a Model Context Protocol server on stdin/stdout, for AI clients that
+                                      start it themselves; it never listens on the network
+              --read-only               offer no tool that changes Proton Drive
+              --root <path>             only this folder in My files, seen as /
+              --local-dir <folder>      the only local folder upload and download may use (otherwise none)
+              --no-content              never return file contents (no read_text_file)
+              --max-read <size>         largest file read_text_file returns (default 1M)
 
         {H("Other")}
           version                     Show version information
