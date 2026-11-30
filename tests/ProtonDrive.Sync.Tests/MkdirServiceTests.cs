@@ -37,7 +37,8 @@ public sealed class MkdirServiceTests
     {
         var result = Assert.Single(await Create(["/Docs"]));
 
-        Assert.Equal("/Docs already exists.", result.Error);
+        Assert.Equal(new MkdirProblem(MkdirProblemKind.AlreadyExists, "/Docs"), result.Problem);
+        Assert.Equal("/Docs already exists.", result.Problem!.Message);
         Assert.Empty(_drive.CreatedFolders);
     }
 
@@ -46,7 +47,7 @@ public sealed class MkdirServiceTests
     {
         var result = Assert.Single(await Create(["/Missing/Child"]));
 
-        Assert.Equal("/Missing does not exist. Use --parents (-p) to create missing parent folders.", result.Error);
+        Assert.Equal(new MkdirProblem(MkdirProblemKind.ParentMissing, "/Missing"), result.Problem);
         Assert.Empty(_drive.CreatedFolders);
     }
 
@@ -103,8 +104,8 @@ public sealed class MkdirServiceTests
         var last = Assert.Single(await Create(["/file.txt"], parents));
         var middle = Assert.Single(await Create(["/Docs/report.txt/sub"], parents));
 
-        Assert.Equal("/file.txt already exists and is a file.", last.Error);
-        Assert.Equal("/Docs/report.txt already exists and is a file.", middle.Error);
+        Assert.Equal(new MkdirProblem(MkdirProblemKind.IsAFile, "/file.txt"), last.Problem);
+        Assert.Equal(new MkdirProblem(MkdirProblemKind.IsAFile, "/Docs/report.txt"), middle.Problem);
         Assert.Empty(_drive.CreatedFolders);
     }
 
@@ -121,7 +122,8 @@ public sealed class MkdirServiceTests
 
         var result = Assert.Single(await Create(["/Docs/Race"]));
 
-        Assert.Equal("/Docs/Race appeared on Proton Drive meanwhile. Nothing was replaced.", result.Error);
+        Assert.Equal(new MkdirProblem(MkdirProblemKind.AppearedMeanwhile, "/Docs/Race"), result.Problem);
+        Assert.Equal("/Docs/Race appeared on Proton Drive meanwhile. Nothing was replaced.", result.Problem!.Message);
         Assert.Empty(_drive.CreatedFolders);
     }
 
@@ -158,7 +160,7 @@ public sealed class MkdirServiceTests
     {
         var results = await Create(["/", "/Docs/New"]);
 
-        Assert.Equal("The root of My files already exists.", results[0].Error);
+        Assert.Equal(MkdirProblemKind.Root, results[0].Problem?.Kind);
         Assert.True(results[1].Succeeded);
     }
 
@@ -182,6 +184,15 @@ public sealed class MkdirServiceTests
         Assert.Equal(
             string.Join(Environment.NewLine, "Created /Docs/One", "/file.txt already exists and is a file.", "1 of 2 folder(s) could not be created."),
             output);
+    }
+
+    [Fact]
+    public async Task The_command_says_which_option_creates_missing_parents()
+    {
+        var (exitCode, output) = await Command(["/Missing/Child"], parents: false);
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith("/Missing does not exist. Use --parents (-p) to create missing parent folders.", output);
     }
 
     [Fact]

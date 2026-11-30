@@ -377,9 +377,9 @@ internal static class SyncCommand
         {
             context = await ResumeAsync(auth, pairs, reporter, cancellationToken).ConfigureAwait(false);
         }
-        catch (NotLoggedInException ex)
+        catch (NotLoggedInException)
         {
-            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(CliMessages.NotLoggedIn);
             return SessionEndedExitCode;
         }
 
@@ -429,7 +429,7 @@ internal static class SyncCommand
             }
 
             // A distinct exit code lets the systemd unit stop restarting until the user logs in again.
-            Console.Error.WriteLine($"The session has ended ({ex.Message}). Run '{AppInfo.CommandName} login', then restart the sync.");
+            Console.Error.WriteLine($"The session has ended ({CliMessages.Describe(ex)}). Run '{AppInfo.CommandName} login', then restart the sync.");
             return SessionEndedExitCode;
         }
 

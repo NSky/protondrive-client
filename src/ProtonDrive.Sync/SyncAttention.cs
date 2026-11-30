@@ -37,10 +37,129 @@ internal enum AttentionUpdate
     Evaluate,
 }
 
-/// <summary>A problem with a synced folder that the user has to act on.</summary>
-/// <param name="Summary">One line, shown at login, in notifications and in the systemd status.</param>
-/// <param name="Details">The full explanation and what to do, written to the notice file.</param>
-internal sealed record AttentionNotice(AttentionKind Kind, string Summary, string Details);
+/// <summary>
+/// A problem with a synced folder that the user has to act on, as data. The app turns it into text (see
+/// <see cref="IAttentionText"/>): what to do depends on the app (a command to run, a button to press).
+/// </summary>
+internal sealed record AttentionNotice(AttentionKind Kind)
+{
+    /// <summary>Why, in the sync engine's words: the error message, or the reason a safety check gave.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>
+    /// The items involved: remote paths of local deletions held back (<see cref="AttentionKind.DeletionsHeld"/>), or
+    /// local paths kept although they are gone from Proton Drive (<see cref="AttentionKind.RemoteFolderEmpty"/>).
+    /// </summary>
+    public IReadOnlyList<string> Items { get; init; } = [];
+
+    /// <summary>How many items or failures: held deletions, kept items, or failed passes in a row.</summary>
+    public int Count { get; init; }
+
+    /// <summary>For <see cref="AttentionKind.Failing"/>: when the failures began, such as "2026-11-30 14:05".</summary>
+    public string? FailingSince { get; init; }
+}
+
+/// <summary>Turns notices into text for people: the app's own wording and instructions.</summary>
+internal interface IAttentionText
+{
+    /// <summary>One line, without a final full stop: shown at login, in notifications and in the systemd status.</summary>
+    string Summary(SyncPair pair, AttentionNotice notice);
+
+    /// <summary>The full explanation and what to do, written to the notice file.</summary>
+    string Details(SyncPair pair, AttentionNotice notice);
+
+    /// <summary>The end of the notice file: where to see the current state, and who wrote the file.</summary>
+    string Footer { get; }
+}
+
+/// <summary>
+/// The libraries' own wording: what happened and what it means, with instructions that name no command or button.
+/// Apps give their own <see cref="IAttentionText"/> to say exactly what to do; summaries can be shared.
+/// </summary>
+internal class AttentionText : IAttentionText
+{
+    /// <summary>How many items a notice lists before "... and N more".</summary>
+    public const int MaxListedItems = 50;
+
+    public static AttentionText Default { get; } = new();
+
+    public virtual string Summary(SyncPair pair, AttentionNotice notice) => notice.Kind switch
+    {
+        AttentionKind.LocalFolderEmpty => "sync stopped: the local folder is empty, but items were synced before",
+        AttentionKind.DeletionsHeld => $"{notice.Count} local deletion(s) wait for confirmation before being applied on Proton Drive",
+        AttentionKind.RemoteFolderEmpty => $"sync paused: the remote folder is empty, {notice.Count} local item(s) kept",
+        AttentionKind.FolderUnavailable => $"sync stopped: {notice.Reason?.TrimEnd('.')}",
+        AttentionKind.Failing => $"sync is failing: {notice.Reason?.TrimEnd('.')}",
+        AttentionKind.SessionEnded => "sync stopped: the Proton session has ended, log in again",
+        _ => $"needs attention: {notice.Kind}",
+    };
+
+    public virtual string Details(SyncPair pair, AttentionNotice notice) => notice.Kind switch
+    {
+        AttentionKind.LocalFolderEmpty => $"""
+            {notice.Reason}
+            Nothing is synced for this folder until this is resolved.
+
+            - If the folder is on a disk that is not mounted, mount it; syncing resumes by itself.
+            - If you emptied the folder on purpose, confirm that the items should be deleted on Proton Drive too (they
+              go to its trash).
+            """,
+        AttentionKind.DeletionsHeld => $"""
+            {notice.Reason}
+            That many deletions could be an accident, so they were not applied on Proton Drive.
+            Everything else keeps syncing.
+
+            Deleted locally, still on Proton Drive:
+            {ListItems(notice.Items)}
+
+            - To delete them on Proton Drive too (they go to its trash), confirm the deletions.
+            - To get them back locally instead, download them again.
+            """,
+        AttentionKind.RemoteFolderEmpty => $"""
+            {notice.Reason}
+            This could be an accident, so the local copies are kept, and nothing is synced for this folder
+            until you resolve it.
+
+            Kept locally, no longer on Proton Drive:
+            {ListItems(notice.Items)}
+
+            - If the items were deleted by mistake, restore them from the Proton Drive trash (in the web app);
+              syncing then resumes by itself.
+            - If they were deleted on purpose, confirm, and the local copies are moved to the local trash.
+            """,
+        AttentionKind.FolderUnavailable => $"""
+            {notice.Reason}
+            Nothing is synced for this folder until this is resolved; syncing resumes by itself afterwards.
+            """,
+        AttentionKind.Failing => $"""
+            Syncing this folder has failed {notice.Count} times in a row since {notice.FailingSince}.
+            Last error: {notice.Reason}
+
+            It keeps retrying. If the error is about the network, check the connection.
+            """,
+        AttentionKind.SessionEnded => """
+            The Proton session has ended (it was signed out, or it expired), so nothing is synced.
+
+            Log in again to resume syncing.
+            """,
+        _ => notice.Reason ?? string.Empty,
+    };
+
+    public virtual string Footer => "This file is not synced, and it is removed automatically once the problem is resolved.";
+
+    /// <summary>Paths one per line, indented, at most <see cref="MaxListedItems"/>.</summary>
+    public static string ListItems(IEnumerable<string> paths)
+    {
+        var list = paths.ToList();
+        var lines = list.Take(MaxListedItems).Select(p => "  " + p).ToList();
+        if (list.Count > MaxListedItems)
+        {
+            lines.Add($"  ... and {list.Count - MaxListedItems} more");
+        }
+
+        return string.Join("\n", lines);
+    }
+}
 
 /// <summary>
 /// Makes problems visible without reading logs. For each synced folder that needs attention:
@@ -52,23 +171,20 @@ internal sealed record AttentionNotice(AttentionKind Kind, string Summary, strin
 /// </list>
 /// Everything is removed as soon as the problem is resolved.
 /// </summary>
-internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair, AttentionNotice?>? changed = null)
+/// <param name="text">How notices are worded; <see cref="AttentionText.Default"/> when not given.</param>
+internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair, AttentionNotice?>? changed = null, IAttentionText? text = null)
 {
     /// <summary>The notice file at the root of a synced folder. Upper case so it stands out; never synced.</summary>
     public const string NoticeFileName = "PROTONDRIVE-SYNC-NEEDS-ATTENTION.txt";
 
     public string SummaryDirectory => options.AttentionDirectory;
 
-    public static AttentionNotice SessionEndedNotice { get; } = new(
-        AttentionKind.SessionEnded,
-        "sync stopped: the Proton session has ended, log in again",
-        $"""
-        The Proton session has ended (it was signed out, or it expired), so nothing is synced.
+    private readonly IAttentionText _text = text ?? AttentionText.Default;
 
-        Log in again and restart background sync:
-          {AppInfo.CommandName} login
-          {AppInfo.CommandName} service enable
-        """);
+    public static AttentionNotice SessionEndedNotice { get; } = new(AttentionKind.SessionEnded);
+
+    /// <summary>How notices are worded.</summary>
+    public IAttentionText Text => _text;
 
     public string SummaryPath(SyncPair pair) => Path.Combine(SummaryDirectory, pair.Id);
 
@@ -136,27 +252,24 @@ internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair,
         }
     }
 
-    private static string FormatSummary(SyncPair pair, AttentionNotice notice)
+    private string FormatSummary(SyncPair pair, AttentionNotice notice)
     {
         var where = Directory.Exists(pair.LocalPath) ? $" See {NoticePath(pair)}" : string.Empty;
-        return $"  {pair.LocalPath}: {notice.Summary}.{where}";
+        return $"  {pair.LocalPath}: {_text.Summary(pair, notice)}.{where}";
     }
 
-    private static string FormatNotice(SyncPair pair, AttentionNotice notice)
+    private string FormatNotice(SyncPair pair, AttentionNotice notice)
     {
         var text = new StringBuilder();
         text.AppendLine("PROTONDRIVE SYNC NEEDS YOUR ATTENTION");
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture, $"Folder:  {pair.LocalPath}  <->  Proton Drive {pair.RemotePath}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Problem: {notice.Summary}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Problem: {_text.Summary(pair, notice)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Updated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         text.AppendLine();
-        text.AppendLine(notice.Details.TrimEnd());
+        text.AppendLine(_text.Details(pair, notice).TrimEnd());
         text.AppendLine();
-        text.AppendLine($"Current state: {AppInfo.CommandName} sync status");
-        text.AppendLine();
-        text.AppendLine("This file was created by protondrive. It is not synced, and it is removed automatically once the");
-        text.AppendLine("problem is resolved.");
+        text.AppendLine(_text.Footer.TrimEnd());
         return text.ToString();
     }
 

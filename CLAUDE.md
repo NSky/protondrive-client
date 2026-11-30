@@ -32,7 +32,8 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
   It pins the `Proton.Cryptography`, `Proton.Drive.Sdk` and `Proton.Drive.Sdk.Account` versions. Keep the two SDK
   packages at the same version.
 - **`ProtonDrive.Sync`**: the sync engine. It has **no console output**: everything the user sees goes through
-  `ISyncObserver`, which the CLI implements (`ConsoleSyncObserver`).
+  `ISyncObserver`, which the CLI implements (`ConsoleSyncObserver`), and notices are worded by `IAttentionText`
+  (`CliAttentionText` in the CLI).
 - **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch` (no
   command-line library). Subfolders: `Drive/` (file commands, thin wrappers over `Core/Files/`), `Sync/`, `Service/`
   (systemd units, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file, desktop
@@ -64,6 +65,13 @@ Progress and session state are per operation, never process-wide. Library code r
 own steps. The CLI tracks the whole command with one tracker in `Program.cs`, which `ActivityStatus` shows. Why a
 token refresh failed is kept per session (`AuthenticatedContext.TokenRefresh`, passed to watch mode through
 `SyncWatchOptions.TokenRefresh`). Do not add static mutable state to the libraries.
+
+The libraries report problems as data and word them neutrally; telling the user what to run is the app's job.
+Attention notices carry a kind, reason, items and counts (`AttentionNotice`); mkdir returns `MkdirProblem`, upload
+and download throw refusals with a kind (`UploadRefusal`, `DownloadRefusal`) and report per-file `TransferFailure`s,
+and `TextFileReader` returns an outcome. The CLI's wording lives in `CliAttentionText`, `CliMessages`,
+`MkdirCommand.Describe` and `McpServerCommand.DescribeReadFailure`. `AttentionTextTests` fails if Core or Sync code
+names a CLI command or option again, and pins the CLI's notice texts.
 
 Tests that capture console output (`CommandCapture`) belong to `[Collection(ConsoleCollection.Name)]`: the console is
 shared by the whole process, so they must not run in parallel.

@@ -5,30 +5,60 @@ using Proton.Drive.Sdk.Nodes;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
-/// <summary>Reads a small text file from Proton Drive into memory, for <c>read_text_file</c>. Nothing is written to disk.</summary>
+internal enum TextReadOutcome
+{
+    /// <summary>The file is UTF-8 text: see <see cref="TextReadResult.Text"/>.</summary>
+    Text,
+
+    IsAFolder,
+
+    /// <summary>Proton Docs and Sheets have no file content.</summary>
+    NoFileContent,
+
+    /// <summary>Larger than the limit given; <see cref="TextReadResult.Size"/> is its size when known.</summary>
+    TooLarge,
+
+    NotUtf8,
+
+    /// <summary>The file contains NUL bytes, so it is not text.</summary>
+    Binary,
+}
+
+internal sealed record TextReadResult(TextReadOutcome Outcome)
+{
+    public bool Ok => Outcome == TextReadOutcome.Text;
+
+    /// <summary>The file's text when <see cref="Ok"/>; empty otherwise.</summary>
+    public string Text { get; init; } = string.Empty;
+
+    /// <summary>The file's size, for <see cref="TextReadOutcome.TooLarge"/> when it is known.</summary>
+    public long? Size { get; init; }
+}
+
+/// <summary>Reads a small text file from Proton Drive into memory, for an app to show or pass on. Nothing is written to disk.</summary>
 internal static class TextFileReader
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    public static async Task<(bool Ok, string Text)> ReadAsync(AuthenticatedContext context, string remotePath, long maxBytes, CancellationToken cancellationToken)
+    public static async Task<TextReadResult> ReadAsync(AuthenticatedContext context, string remotePath, long maxBytes, CancellationToken cancellationToken)
     {
         var browser = DriveBrowser.Create(context);
         var node = await browser.ResolveAsync(RemotePath.Parse(remotePath), cancellationToken).ConfigureAwait(false);
 
         if (node is not FileNode file)
         {
-            return (false, $"{remotePath} is a folder. Use list_folder to see what is in it.");
+            return new TextReadResult(TextReadOutcome.IsAFolder);
         }
 
         if (file.MediaType is "application/vnd.proton.doc" or "application/vnd.proton.sheet")
         {
-            return (false, $"{remotePath} is a Proton Docs or Sheets file. It has no file content to read.");
+            return new TextReadResult(TextReadOutcome.NoFileContent);
         }
 
         var size = file.ActiveRevision.ClaimedSize;
         if (size > maxBytes)
         {
-            return (false, $"{remotePath} is {size:N0} bytes; this server reads files up to {maxBytes:N0} bytes (--max-read).");
+            return new TextReadResult(TextReadOutcome.TooLarge) { Size = size };
         }
 
         using var buffer = new LimitedMemoryStream(maxBytes);
@@ -43,14 +73,15 @@ internal static class TextFileReader
         }
         catch (Exception ex) when (buffer.LimitExceeded && ex is not OperationCanceledException)
         {
-            return (false, $"{remotePath} is larger than {maxBytes:N0} bytes; this server reads files up to that size (--max-read).");
+            // The file claimed a smaller size than it has: its real size is not known, only that it is too large.
+            return new TextReadResult(TextReadOutcome.TooLarge);
         }
 
-        return Decode(remotePath, buffer.ToArray());
+        return Decode(buffer.ToArray());
     }
 
     /// <summary>The text of <paramref name="content"/>, or why it is not text (invalid UTF-8, or NUL bytes).</summary>
-    internal static (bool Ok, string Text) Decode(string remotePath, byte[] content)
+    internal static TextReadResult Decode(byte[] content)
     {
         string text;
         try
@@ -59,15 +90,15 @@ internal static class TextFileReader
         }
         catch (DecoderFallbackException)
         {
-            return (false, $"{remotePath} is not UTF-8 text. Use download to save it into the local folder instead.");
+            return new TextReadResult(TextReadOutcome.NotUtf8);
         }
 
         if (text.Contains('\0'))
         {
-            return (false, $"{remotePath} looks like a binary file. Use download to save it into the local folder instead.");
+            return new TextReadResult(TextReadOutcome.Binary);
         }
 
-        return (true, text.StartsWith('﻿') ? text[1..] : text);
+        return new TextReadResult(TextReadOutcome.Text) { Text = text.StartsWith('\uFEFF') ? text[1..] : text };
     }
 
     /// <summary>A memory stream that refuses to grow past a limit, so a file that claims a small size cannot fill memory.</summary>

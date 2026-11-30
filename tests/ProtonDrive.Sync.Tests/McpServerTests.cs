@@ -142,10 +142,22 @@ public sealed class McpServerTests : IDisposable
     [Fact]
     public void Text_is_returned_and_binary_is_refused()
     {
-        Assert.Equal((true, "héllo\n"), TextFileReader.Decode("/a", Encoding.UTF8.GetBytes("héllo\n")));
-        Assert.Equal((true, "bom"), TextFileReader.Decode("/a", [0xEF, 0xBB, 0xBF, (byte)'b', (byte)'o', (byte)'m']));
-        Assert.False(TextFileReader.Decode("/a", [0xFF, 0xFE, 0x00, 0x41]).Ok);
-        Assert.Contains("binary", TextFileReader.Decode("/a", [(byte)'a', 0, (byte)'b']).Text);
+        Assert.Equal("héllo\n", TextFileReader.Decode(Encoding.UTF8.GetBytes("héllo\n")).Text);
+        Assert.Equal("bom", TextFileReader.Decode([0xEF, 0xBB, 0xBF, (byte)'b', (byte)'o', (byte)'m']).Text);
+        Assert.Equal(TextReadOutcome.NotUtf8, TextFileReader.Decode([0xFF, 0xFE, 0x00, 0x41]).Outcome);
+        Assert.Equal(TextReadOutcome.Binary, TextFileReader.Decode([(byte)'a', 0, (byte)'b']).Outcome);
+    }
+
+    [Fact]
+    public void The_server_words_read_failures_with_its_own_tools_and_options()
+    {
+        Assert.Equal(
+            "/a.bin looks like a binary file. Use download to save it into the local folder instead.",
+            McpServerCommand.DescribeReadFailure("/a.bin", new TextReadResult(TextReadOutcome.Binary), 1024));
+        Assert.Equal(
+            "/big.txt is 2,048 bytes; this server reads files up to 1,024 bytes (--max-read).",
+            McpServerCommand.DescribeReadFailure("/big.txt", new TextReadResult(TextReadOutcome.TooLarge) { Size = 2048 }, 1024));
+        Assert.Contains("larger than 1,024 bytes", McpServerCommand.DescribeReadFailure("/big.txt", new TextReadResult(TextReadOutcome.TooLarge), 1024));
     }
 
     [Fact]

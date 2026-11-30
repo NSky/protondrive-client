@@ -1,4 +1,5 @@
 using System.Globalization;
+using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Sync;
 
 namespace NSkyLabs.ProtonDrive.Cli.Notifications;
@@ -15,7 +16,7 @@ internal sealed class AttentionReporter
     public AttentionReporter(IReadOnlyList<SyncPair> pairs, ProtonDriveOptions options)
     {
         _pairs = pairs;
-        Attention = new SyncAttention(options, OnChanged);
+        Attention = new SyncAttention(options, OnChanged, CliAttentionText.Default);
     }
 
     public SyncAttention Attention { get; }
@@ -51,11 +52,11 @@ internal sealed class AttentionReporter
         }
         else
         {
-            Console.Error.WriteLine($"Attention: {pair.LocalPath}: {notice.Summary}. Details: {SyncAttention.NoticePath(pair)}");
+            Console.Error.WriteLine($"Attention: {pair.LocalPath}: {Attention.Text.Summary(pair, notice)}. Details: {SyncAttention.NoticePath(pair)}");
             if (_background)
             {
                 var where = Directory.Exists(pair.LocalPath) ? $"\nDetails: {SyncAttention.NoticePath(pair)}" : string.Empty;
-                DesktopNotifier.Show("Proton Drive sync needs attention", $"{pair.LocalPath}: {notice.Summary}.{where}", urgent: true);
+                DesktopNotifier.Show("Proton Drive sync needs attention", $"{pair.LocalPath}: {Attention.Text.Summary(pair, notice)}.{where}", urgent: true);
             }
         }
 

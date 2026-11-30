@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NSkyLabs.ProtonDrive.Cli;
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Cli.Service;
@@ -243,9 +244,9 @@ try
             return 2;
     }
 }
-catch (NotLoggedInException ex)
+catch (NotLoggedInException)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(CliMessages.NotLoggedIn);
     return 1;
 }
 catch (ServiceException ex)

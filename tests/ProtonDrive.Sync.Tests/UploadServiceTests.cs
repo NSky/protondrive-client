@@ -69,6 +69,7 @@ public sealed class UploadServiceTests : IDisposable
 
         var notFolder = await Assert.ThrowsAsync<UploadTargetException>(() => Service.PrepareAsync(file, RemotePath.Parse("/file.txt"), CancellationToken.None));
         Assert.Equal("/file.txt is not a folder.", notFolder.Message);
+        Assert.Equal((UploadRefusal.TargetNotAFolder, "/file.txt"), (notFolder.Refusal, notFolder.Path));
         await Assert.ThrowsAsync<RemotePathNotFoundException>(() => Service.PrepareAsync(file, RemotePath.Parse("/Nowhere"), CancellationToken.None));
     }
 
@@ -268,6 +269,7 @@ public sealed class UploadServiceTests : IDisposable
 
         Assert.Equal(1, result.Succeeded);
         Assert.Equal("it appeared on Proton Drive after the check; not overwritten", result.Files.Single(f => f.File.Name == "b.jpg").Error);
+        Assert.Equal(TransferFailureKind.RemoteNameTaken, result.Files.Single(f => f.File.Name == "b.jpg").Failure?.Kind);
         Assert.DoesNotContain(_drive.Uploads, u => u.Name == "b.jpg");
     }
 
@@ -283,6 +285,7 @@ public sealed class UploadServiceTests : IDisposable
 
         Assert.Equal((1, 1), (result.Succeeded, result.Failed));
         Assert.Equal("upload broke", result.Files.Single(f => f.File.Name == "a.jpg").Error);
+        Assert.Equal(TransferFailureKind.Failed, result.Files.Single(f => f.File.Name == "a.jpg").Failure?.Kind);
         Assert.Contains("finished /Target/Trip/a.jpg: upload broke", observer.Events);
         Assert.Contains("finished /Target/Trip/b.jpg: ok", observer.Events);
     }
@@ -443,7 +446,7 @@ public sealed class UploadServiceTests : IDisposable
 
         public void Retrying(FileToUpload file, TimeSpan delay, string reason) => Add($"retrying {file.RemoteDisplayPath} in {delay.TotalSeconds:0}s: {reason}");
 
-        public void FileFinished(object? token, FileToUpload file, string? error) => Add($"finished {file.RemoteDisplayPath}: {error ?? "ok"}");
+        public void FileFinished(object? token, FileToUpload file, TransferFailure? failure) => Add($"finished {file.RemoteDisplayPath}: {failure?.Message ?? "ok"}");
 
         private void Add(string text)
         {

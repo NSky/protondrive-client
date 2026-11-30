@@ -77,12 +77,12 @@ internal static class DownloadCommand
         public void Retrying(FileToDownload file, TimeSpan delay, string reason) =>
             progress.WriteLine($"Retrying {file.RemotePath} in {delay.TotalSeconds:0}s ({reason})");
 
-        public void FileFinished(object? token, FileToDownload file, string? error)
+        public void FileFinished(object? token, FileToDownload file, TransferFailure? failure)
         {
-            progress.FinishFile((TransferProgress.FileTransfer)token!, succeeded: error is null);
-            if (error is not null)
+            progress.FinishFile((TransferProgress.FileTransfer)token!, succeeded: failure is null);
+            if (failure is not null)
             {
-                progress.WriteLine($"Failed {file.RemotePath}: {error}");
+                progress.WriteLine($"Failed {file.RemotePath}: {failure.Message}");
             }
         }
     }

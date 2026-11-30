@@ -6,7 +6,13 @@ using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
-internal sealed class DownloadTargetException(string message) : Exception(message);
+/// <summary>A download was refused before anything was written: <see cref="Refusal"/> says why, <see cref="Path"/> what.</summary>
+internal sealed class DownloadTargetException(DownloadRefusal refusal, string path, string message) : Exception(message)
+{
+    public DownloadRefusal Refusal { get; } = refusal;
+
+    public string Path { get; } = path;
+}
 
 /// <summary>The parts of Proton Drive a download needs: <see cref="SdkDrive"/> in the app, an in-memory tree in tests.</summary>
 internal interface IDownloadDrive
@@ -36,7 +42,7 @@ internal interface IDownloadObserver
 
     void Retrying(FileToDownload file, TimeSpan delay, string reason);
 
-    void FileFinished(object? token, FileToDownload file, string? error);
+    void FileFinished(object? token, FileToDownload file, TransferFailure? failure);
 }
 
 /// <summary>A resolved remote item and the checked local folder it goes into.</summary>
@@ -64,7 +70,13 @@ internal sealed class DownloadPlan
     public long TotalBytes => Files.Sum(f => f.ExpectedSize);
 }
 
-internal sealed record DownloadResult(IReadOnlyList<(FileToDownload File, string? Error)> Files)
+/// <summary>One file of a download: <see cref="Failure"/> is null when it was downloaded.</summary>
+internal sealed record DownloadFileResult(FileToDownload File, TransferFailure? Failure)
+{
+    public string? Error => Failure?.Message;
+}
+
+internal sealed record DownloadResult(IReadOnlyList<DownloadFileResult> Files)
 {
     public int Failed => Files.Count(f => f.Error is not null);
 
@@ -106,12 +118,12 @@ internal sealed class DownloadService(IDownloadDrive drive)
 
         if (node is FolderNode && Directory.Exists(localFolder) && Directory.EnumerateFileSystemEntries(localFolder).Any())
         {
-            throw new DownloadTargetException($"{localFolder} is not empty. Folders can only be downloaded into an empty or new folder.");
+            throw new DownloadTargetException(DownloadRefusal.LocalFolderNotEmpty, localFolder, $"{localFolder} is not empty. Folders can only be downloaded into an empty or new folder.");
         }
 
         if (node is not (FileNode or FolderNode))
         {
-            throw new DownloadTargetException($"{remotePath}: this kind of item cannot be downloaded");
+            throw new DownloadTargetException(DownloadRefusal.UnsupportedItem, remotePath.ToString(), $"{remotePath}: this kind of item cannot be downloaded");
         }
 
         return new DownloadRequest(remotePath, node, localFolder);
@@ -121,18 +133,18 @@ internal sealed class DownloadService(IDownloadDrive drive)
     {
         if (string.IsNullOrWhiteSpace(argument))
         {
-            throw new DownloadTargetException("The local folder must not be empty.");
+            throw new DownloadTargetException(DownloadRefusal.LocalFolderEmpty, argument, "The local folder must not be empty.");
         }
 
         var fullPath = Path.GetFullPath(argument);
         if (Path.GetPathRoot(fullPath) == fullPath)
         {
-            throw new DownloadTargetException($"Refusing to use the file system root ({fullPath}) as the download folder.");
+            throw new DownloadTargetException(DownloadRefusal.FileSystemRoot, fullPath, $"Refusing to use the file system root ({fullPath}) as the download folder.");
         }
 
         if (File.Exists(fullPath))
         {
-            throw new DownloadTargetException($"{fullPath} is a file, not a folder.");
+            throw new DownloadTargetException(DownloadRefusal.LocalFolderIsAFile, fullPath, $"{fullPath} is a file, not a folder.");
         }
 
         return fullPath;
@@ -145,7 +157,7 @@ internal sealed class DownloadService(IDownloadDrive drive)
         {
             FileNode file => PlanSingleFile(file, request.RemotePath, request.LocalFolder),
             FolderNode folder => await PlanFolderAsync(folder, request.RemotePath, request.LocalFolder, cancellationToken).ConfigureAwait(false),
-            _ => throw new DownloadTargetException($"{request.RemotePath}: this kind of item cannot be downloaded"),
+            _ => throw new DownloadTargetException(DownloadRefusal.UnsupportedItem, request.RemotePath.ToString(), $"{request.RemotePath}: this kind of item cannot be downloaded"),
         };
     }
 
@@ -159,7 +171,7 @@ internal sealed class DownloadService(IDownloadDrive drive)
             Directory.CreateDirectory(folder);
         }
 
-        var results = new (FileToDownload, string?)[plan.Files.Count];
+        var results = new DownloadFileResult[plan.Files.Count];
         await Parallel.ForEachAsync(
             plan.Files.Select((file, index) => (file, index)),
             new ParallelOptions { MaxDegreeOfParallelism = MaxParallelFiles, CancellationToken = cancellationToken },
@@ -167,18 +179,22 @@ internal sealed class DownloadService(IDownloadDrive drive)
             {
                 var (file, index) = entry;
                 var token = observer.FileStarted(file);
-                string? error = null;
+                TransferFailure? failure = null;
                 try
                 {
                     await DownloadFileAsync(file, token, observer, ct).ConfigureAwait(false);
                 }
+                catch (LocalNameTakenException ex)
+                {
+                    failure = new TransferFailure(TransferFailureKind.LocalNameTaken, ex.Message);
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    error = ex.Message;
+                    failure = new TransferFailure(TransferFailureKind.Failed, ex.Message);
                 }
 
-                results[index] = (file, error);
-                observer.FileFinished(token, file, error);
+                results[index] = new DownloadFileResult(file, failure);
+                observer.FileFinished(token, file, failure);
             }).ConfigureAwait(false);
 
         return new DownloadResult(results);
@@ -188,12 +204,12 @@ internal sealed class DownloadService(IDownloadDrive drive)
     {
         if (ContentlessMediaTypes.Contains(file.MediaType))
         {
-            throw new DownloadTargetException($"{remotePath} is a Proton Docs/Sheets document, which has no file content to download.");
+            throw new DownloadTargetException(DownloadRefusal.NoFileContent, remotePath.ToString(), $"{remotePath} is a Proton Docs/Sheets document, which has no file content to download.");
         }
 
         if (!file.Name.TryGetValue(out var remoteName))
         {
-            throw new DownloadTargetException($"{remotePath}: the file name could not be decrypted.");
+            throw new DownloadTargetException(DownloadRefusal.NameNotDecryptable, remotePath.ToString(), $"{remotePath}: the file name could not be decrypted.");
         }
 
         var destination = Path.Combine(localFolder, LocalNames.ToLocalName(remoteName));
@@ -201,7 +217,7 @@ internal sealed class DownloadService(IDownloadDrive drive)
 
         if (Path.Exists(destination) || new FileInfo(destination).LinkTarget is not null)
         {
-            throw new DownloadTargetException($"{destination} already exists.");
+            throw new DownloadTargetException(DownloadRefusal.LocalNameTaken, destination, $"{destination} already exists.");
         }
 
         var plan = new DownloadPlan { LocalFolder = localFolder };
@@ -311,7 +327,14 @@ internal sealed class DownloadService(IDownloadDrive drive)
             }
 
             // Never over an existing file: one that appeared since the plan makes this file fail instead.
-            File.Move(partialPath, item.LocalPath, overwrite: false);
+            try
+            {
+                File.Move(partialPath, item.LocalPath, overwrite: false);
+            }
+            catch (IOException ex) when (Path.Exists(item.LocalPath) || new FileInfo(item.LocalPath).LinkTarget is not null)
+            {
+                throw new LocalNameTakenException(ex.Message, ex);
+            }
 
             var revision = item.Node.ActiveRevision;
             var modified = revision.ClaimedModificationTime?.UtcDateTime ?? DateTime.SpecifyKind(revision.CreationTime, DateTimeKind.Utc);
@@ -342,4 +365,7 @@ internal sealed class DownloadService(IDownloadDrive drive)
 
     /// <summary>A remote folder being listed, the local folder its contents go into, and the local names used there.</summary>
     private sealed record LocalTarget(string RemoteDisplayPath, string LocalPath, HashSet<string> UsedLocalNames);
+
+    /// <summary>A file with the name appeared locally during the download; it was left as it is.</summary>
+    private sealed class LocalNameTakenException(string message, Exception inner) : IOException(message, inner);
 }

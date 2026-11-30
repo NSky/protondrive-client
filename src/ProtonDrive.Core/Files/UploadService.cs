@@ -7,7 +7,13 @@ using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
-internal sealed class UploadTargetException(string message) : Exception(message);
+/// <summary>An upload was refused before anything was sent: <see cref="Refusal"/> says why, <see cref="Path"/> what.</summary>
+internal sealed class UploadTargetException(UploadRefusal refusal, string path, string message) : Exception(message)
+{
+    public UploadRefusal Refusal { get; } = refusal;
+
+    public string Path { get; } = path;
+}
 
 /// <summary>The parts of Proton Drive an upload needs: <see cref="SdkDrive"/> in the app, an in-memory tree in tests.</summary>
 internal interface IUploadDrive
@@ -51,7 +57,7 @@ internal interface IUploadObserver
 
     void Retrying(FileToUpload file, TimeSpan delay, string reason);
 
-    void FileFinished(object? token, FileToUpload file, string? error);
+    void FileFinished(object? token, FileToUpload file, TransferFailure? failure);
 }
 
 /// <summary>A checked local path and the existing remote folder it goes into.</summary>
@@ -102,7 +108,13 @@ internal sealed class UploadPlan
     public bool CanUpload => Conflicts.Count == 0;
 }
 
-internal sealed record UploadResult(int FoldersCreated, IReadOnlyList<(FileToUpload File, string? Error)> Files, string? StoppedBecause)
+/// <summary>One file of an upload: <see cref="Failure"/> is null when it was uploaded.</summary>
+internal sealed record UploadFileResult(FileToUpload File, TransferFailure? Failure)
+{
+    public string? Error => Failure?.Message;
+}
+
+internal sealed record UploadResult(int FoldersCreated, IReadOnlyList<UploadFileResult> Files, string? StoppedBecause)
 {
     public int Failed => Files.Count(f => f.Error is not null);
 
@@ -132,7 +144,7 @@ internal sealed class UploadService(IUploadDrive drive)
     {
         var localPath = ValidateLocalPath(localPathArgument);
         var target = await drive.ResolveAsync(targetPath, [], cancellationToken).ConfigureAwait(false) as FolderNode
-            ?? throw new UploadTargetException($"{targetPath} is not a folder.");
+            ?? throw new UploadTargetException(UploadRefusal.TargetNotAFolder, targetPath.ToString(), $"{targetPath} is not a folder.");
 
         return new UploadRequest(localPath, targetPath, target);
     }
@@ -141,7 +153,7 @@ internal sealed class UploadService(IUploadDrive drive)
     {
         if (string.IsNullOrWhiteSpace(argument))
         {
-            throw new UploadTargetException("The local path must not be empty.");
+            throw new UploadTargetException(UploadRefusal.LocalPathEmpty, argument, "The local path must not be empty.");
         }
 
         var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(argument));
@@ -150,7 +162,7 @@ internal sealed class UploadService(IUploadDrive drive)
         {
             if (Path.GetPathRoot(fullPath) == fullPath)
             {
-                throw new UploadTargetException($"Refusing to upload the file system root ({fullPath}).");
+                throw new UploadTargetException(UploadRefusal.FileSystemRoot, fullPath, $"Refusing to upload the file system root ({fullPath}).");
             }
 
             return fullPath;
@@ -160,8 +172,8 @@ internal sealed class UploadService(IUploadDrive drive)
         return kind switch
         {
             LocalFileKind.Regular => fullPath,
-            LocalFileKind.Missing => throw new UploadTargetException($"{fullPath} does not exist."),
-            _ => throw new UploadTargetException($"{fullPath} is {LocalFileType.Describe(kind)}, not a regular file or folder."),
+            LocalFileKind.Missing => throw new UploadTargetException(UploadRefusal.LocalPathMissing, fullPath, $"{fullPath} does not exist."),
+            _ => throw new UploadTargetException(UploadRefusal.NotARegularFileOrFolder, fullPath, $"{fullPath} is {LocalFileType.Describe(kind)}, not a regular file or folder."),
         };
     }
 
@@ -250,7 +262,7 @@ internal sealed class UploadService(IUploadDrive drive)
                         }
                         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                         {
-                            throw new UploadTargetException($"Cannot read {directory.FullName}: {ex.Message}");
+                            throw new UploadTargetException(UploadRefusal.LocalFolderUnreadable, directory.FullName, $"Cannot read {directory.FullName}: {ex.Message}");
                         }
 
                         pending.Enqueue((children, folder));
@@ -288,7 +300,7 @@ internal sealed class UploadService(IUploadDrive drive)
             observer.FoldersCreated(plan.FoldersToCreate.Count);
         }
 
-        var results = new (FileToUpload, string?)[plan.Files.Count];
+        var results = new UploadFileResult[plan.Files.Count];
         await Parallel.ForEachAsync(
             plan.Files.Select((file, index) => (file, index)),
             new ParallelOptions { MaxDegreeOfParallelism = MaxParallelFiles, CancellationToken = cancellationToken },
@@ -296,22 +308,26 @@ internal sealed class UploadService(IUploadDrive drive)
             {
                 var (file, index) = entry;
                 var token = observer.FileStarted(file);
-                string? error = null;
+                TransferFailure? failure = null;
                 try
                 {
                     await UploadFileAsync(file, token, observer, ct).ConfigureAwait(false);
                 }
                 catch (NodeWithSameNameExistsException)
                 {
-                    error = "it appeared on Proton Drive after the check; not overwritten";
+                    failure = new TransferFailure(TransferFailureKind.RemoteNameTaken, "it appeared on Proton Drive after the check; not overwritten");
+                }
+                catch (LocalFileChangedException ex)
+                {
+                    failure = new TransferFailure(ex.Kind, ex.Message);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    error = ex.Message;
+                    failure = new TransferFailure(TransferFailureKind.Failed, ex.Message);
                 }
 
-                results[index] = (file, error);
-                observer.FileFinished(token, file, error);
+                results[index] = new UploadFileResult(file, failure);
+                observer.FileFinished(token, file, failure);
             }).ConfigureAwait(false);
 
         return new UploadResult(plan.FoldersToCreate.Count, results, null);
@@ -325,9 +341,9 @@ internal sealed class UploadService(IUploadDrive drive)
         var kind = LocalFileType.Get(item.File.FullName);
         if (kind != LocalFileKind.Regular)
         {
-            throw new IOException(kind == LocalFileKind.Missing
-                ? "it no longer exists locally"
-                : $"it is now {LocalFileType.Describe(kind)}, not a regular file; not uploaded");
+            throw kind == LocalFileKind.Missing
+                ? new LocalFileChangedException(TransferFailureKind.LocalFileMissing, "it no longer exists locally")
+                : new LocalFileChangedException(TransferFailureKind.NotARegularFile, $"it is now {LocalFileType.Describe(kind)}, not a regular file; not uploaded");
         }
 
         item.File.Refresh();
@@ -404,5 +420,11 @@ internal sealed class UploadService(IUploadDrive drive)
     {
         var kind = existing is FolderNode ? "folder" : "file";
         return $"{remoteDisplayPath} ({kind})";
+    }
+
+    /// <summary>The local file changed since the plan in a way that stops it being read.</summary>
+    private sealed class LocalFileChangedException(TransferFailureKind kind, string message) : IOException(message)
+    {
+        public TransferFailureKind Kind { get; } = kind;
     }
 }

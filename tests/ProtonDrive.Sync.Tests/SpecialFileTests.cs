@@ -85,6 +85,7 @@ public sealed class SpecialFileTests : IDisposable
         var device = await Assert.ThrowsAsync<UploadTargetException>(() => service.PrepareAsync("/dev/null", RemotePath.Parse("/Target"), CancellationToken.None));
 
         Assert.EndsWith("pipe is a named pipe (FIFO), not a regular file or folder.", fifo.Message);
+        Assert.Equal(UploadRefusal.NotARegularFileOrFolder, fifo.Refusal);
         Assert.Equal("/dev/null is a character device, not a regular file or folder.", device.Message);
     }
 
@@ -123,6 +124,7 @@ public sealed class SpecialFileTests : IDisposable
 
         Assert.Equal(1, result.Succeeded);
         Assert.Equal("it is now a named pipe (FIFO), not a regular file; not uploaded", result.Files.Single(f => f.File.Name == "b.txt").Error);
+        Assert.Equal(TransferFailureKind.NotARegularFile, result.Files.Single(f => f.File.Name == "b.txt").Failure?.Kind);
         Assert.DoesNotContain(_drive.Uploads, u => u.Name == "b.txt");
     }
 
@@ -138,6 +140,7 @@ public sealed class SpecialFileTests : IDisposable
         var result = await service.ExecuteAsync(plan, new NoObserver(), CancellationToken.None);
 
         Assert.Equal("it no longer exists locally", result.Files.Single(f => f.File.Name == "b.txt").Error);
+        Assert.Equal(TransferFailureKind.LocalFileMissing, result.Files.Single(f => f.File.Name == "b.txt").Failure?.Kind);
     }
 
     // ---- Sync ----
@@ -222,7 +225,7 @@ public sealed class SpecialFileTests : IDisposable
         {
         }
 
-        public void FileFinished(object? token, FileToUpload file, string? error)
+        public void FileFinished(object? token, FileToUpload file, TransferFailure? failure)
         {
         }
     }

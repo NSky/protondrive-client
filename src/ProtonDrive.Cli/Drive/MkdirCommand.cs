@@ -31,9 +31,9 @@ internal static class MkdirCommand
                 Console.WriteLine($"Created {created}");
             }
 
-            if (result.Error is { } error)
+            if (result.Problem is { } problem)
             {
-                Console.Error.WriteLine(error);
+                Console.Error.WriteLine(Describe(problem));
             }
         }
 
@@ -48,4 +48,11 @@ internal static class MkdirCommand
 
         return 0;
     }
+
+    /// <summary>The problem in the CLI's words: a missing parent says which option creates it.</summary>
+    internal static string Describe(MkdirProblem problem) => problem.Kind switch
+    {
+        MkdirProblemKind.ParentMissing => $"{problem.Path} does not exist. Use --parents (-p) to create missing parent folders.",
+        _ => problem.Message,
+    };
 }

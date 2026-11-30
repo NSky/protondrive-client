@@ -19,11 +19,44 @@ internal interface IMkdirDrive
     Task<NodeUid> CreateFolderAsync(NodeUid parentUid, string name, DateTimeOffset? lastModificationTime, CancellationToken cancellationToken);
 }
 
-/// <summary>One path given to <c>mkdir</c>: the folders created for it (parents first), or why it failed.</summary>
-/// <param name="Created">Paths created, including parents created with <c>--parents</c>; empty if all existed.</param>
-internal sealed record MkdirResult(RemotePath Path, IReadOnlyList<string> Created, string? Error)
+internal enum MkdirProblemKind
 {
-    public bool Succeeded => Error is null;
+    /// <summary>The root of My files was given: it always exists.</summary>
+    Root,
+
+    /// <summary>The folder exists, and existing folders were not allowed (no <c>parents</c>).</summary>
+    AlreadyExists,
+
+    /// <summary>A file has the name of the folder, or of a folder on the way to it: it is never replaced.</summary>
+    IsAFile,
+
+    /// <summary>A parent folder is missing, and missing parents were not to be created (no <c>parents</c>).</summary>
+    ParentMissing,
+
+    /// <summary>The name appeared on Proton Drive while the folder was being created: nothing was replaced.</summary>
+    AppearedMeanwhile,
+}
+
+/// <summary>Why a folder could not be created: the kind, and the path it is about (the folder or a parent).</summary>
+internal sealed record MkdirProblem(MkdirProblemKind Kind, string Path)
+{
+    /// <summary>A neutral description; apps may word it their own way from <see cref="Kind"/> and <see cref="Path"/>.</summary>
+    public string Message => Kind switch
+    {
+        MkdirProblemKind.Root => "The root of My files already exists.",
+        MkdirProblemKind.AlreadyExists => $"{Path} already exists.",
+        MkdirProblemKind.IsAFile => $"{Path} already exists and is a file.",
+        MkdirProblemKind.ParentMissing => $"{Path} does not exist.",
+        MkdirProblemKind.AppearedMeanwhile => $"{Path} appeared on Proton Drive meanwhile. Nothing was replaced.",
+        _ => $"{Path}: {Kind}",
+    };
+}
+
+/// <summary>One path given to <c>mkdir</c>: the folders created for it (parents first), or why it failed.</summary>
+/// <param name="Created">Paths created, including missing parents; empty if all existed.</param>
+internal sealed record MkdirResult(RemotePath Path, IReadOnlyList<string> Created, MkdirProblem? Problem)
+{
+    public bool Succeeded => Problem is null;
 }
 
 /// <summary>
@@ -66,11 +99,11 @@ internal sealed class MkdirService(IMkdirDrive drive)
         foreach (var path in paths)
         {
             var created = new List<string>();
-            string? error = null;
+            MkdirProblem? problem = null;
 
             if (path.IsRoot)
             {
-                error = "The root of My files already exists.";
+                problem = new MkdirProblem(MkdirProblemKind.Root, path.ToString());
             }
             else
             {
@@ -80,11 +113,11 @@ internal sealed class MkdirService(IMkdirDrive drive)
                 }
                 catch (MkdirException ex)
                 {
-                    error = ex.Message;
+                    problem = ex.Problem;
                 }
             }
 
-            Report(new MkdirResult(path, created, error));
+            Report(new MkdirResult(path, created, problem));
             activity.Increment();
         }
 
@@ -106,7 +139,7 @@ internal sealed class MkdirService(IMkdirDrive drive)
             {
                 if (isLast && !parents)
                 {
-                    throw new MkdirException($"{current} already exists.");
+                    throw new MkdirException(MkdirProblemKind.AlreadyExists, current);
                 }
 
                 parentUid = known;
@@ -118,7 +151,7 @@ internal sealed class MkdirService(IMkdirDrive drive)
                 case FolderNode folder:
                     if (isLast && !parents)
                     {
-                        throw new MkdirException($"{current} already exists.");
+                        throw new MkdirException(MkdirProblemKind.AlreadyExists, current);
                     }
 
                     folders[current] = folder.Uid;
@@ -126,12 +159,12 @@ internal sealed class MkdirService(IMkdirDrive drive)
                     continue;
 
                 case { }:
-                    throw new MkdirException($"{current} already exists and is a file.");
+                    throw new MkdirException(MkdirProblemKind.IsAFile, current);
             }
 
             if (!isLast && !parents)
             {
-                throw new MkdirException($"{current} does not exist. Use --parents (-p) to create missing parent folders.");
+                throw new MkdirException(MkdirProblemKind.ParentMissing, current);
             }
 
             try
@@ -142,7 +175,7 @@ internal sealed class MkdirService(IMkdirDrive drive)
             }
             catch (NodeWithSameNameExistsException)
             {
-                throw new MkdirException($"{current} appeared on Proton Drive meanwhile. Nothing was replaced.");
+                throw new MkdirException(MkdirProblemKind.AppearedMeanwhile, current);
             }
         }
     }
@@ -161,5 +194,8 @@ internal sealed class MkdirService(IMkdirDrive drive)
         return null;
     }
 
-    private sealed class MkdirException(string message) : Exception(message);
+    private sealed class MkdirException(MkdirProblemKind kind, string path) : Exception(kind.ToString())
+    {
+        public MkdirProblem Problem { get; } = new(kind, path);
+    }
 }

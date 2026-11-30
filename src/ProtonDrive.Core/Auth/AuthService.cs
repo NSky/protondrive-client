@@ -5,7 +5,8 @@ using Proton.Sdk.Api;
 
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
-internal sealed class NotLoggedInException() : Exception($"Not logged in. Run '{AppInfo.CommandName} login' first.");
+/// <summary>There is no saved login: the app should ask the user to log in.</summary>
+internal sealed class NotLoggedInException() : Exception("Not logged in.");
 
 /// <summary>
 /// A resumed, ready-to-use Proton session plus the account client bound to it.

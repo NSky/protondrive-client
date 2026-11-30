@@ -117,13 +117,15 @@ internal static class McpServerCommand
                     var result = await Run(
                         async () =>
                         {
-                            (var ok, text) = await TextFileReader.ReadAsync(context, scope.Remote(path), options.MaxReadBytes, ct).ConfigureAwait(false);
-                            if (!ok)
+                            var remote = scope.Remote(path);
+                            var read = await TextFileReader.ReadAsync(context, remote, options.MaxReadBytes, ct).ConfigureAwait(false);
+                            if (!read.Ok)
                             {
-                                Console.Error.WriteLine(text);
+                                Console.Error.WriteLine(DescribeReadFailure(remote, read, options.MaxReadBytes));
                             }
 
-                            return ok ? 0 : 1;
+                            text = read.Text;
+                            return read.Ok ? 0 : 1;
                         },
                         ct).ConfigureAwait(false);
 
@@ -221,6 +223,18 @@ internal static class McpServerCommand
             return Result(false, ex.Message);
         }
     }
+
+    /// <summary>Why a file was not read, in the words of this server's tools and options.</summary>
+    internal static string DescribeReadFailure(string remotePath, TextReadResult read, long maxBytes) => read.Outcome switch
+    {
+        TextReadOutcome.IsAFolder => $"{remotePath} is a folder. Use list_folder to see what is in it.",
+        TextReadOutcome.NoFileContent => $"{remotePath} is a Proton Docs or Sheets file. It has no file content to read.",
+        TextReadOutcome.TooLarge when read.Size is { } size => $"{remotePath} is {size:N0} bytes; this server reads files up to {maxBytes:N0} bytes (--max-read).",
+        TextReadOutcome.TooLarge => $"{remotePath} is larger than {maxBytes:N0} bytes; this server reads files up to that size (--max-read).",
+        TextReadOutcome.NotUtf8 => $"{remotePath} is not UTF-8 text. Use download to save it into the local folder instead.",
+        TextReadOutcome.Binary => $"{remotePath} looks like a binary file. Use download to save it into the local folder instead.",
+        _ => $"{remotePath} could not be read.",
+    };
 
     private static CallToolResult Result(bool ok, string text)
     {

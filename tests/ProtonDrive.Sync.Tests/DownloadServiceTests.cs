@@ -73,6 +73,7 @@ public sealed class DownloadServiceTests : IDisposable
         File.WriteAllText(Path.Join(Out, "mine.txt"), "keep me");
         var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.PrepareAsync(RemotePath.Parse("/Docs"), Out, CancellationToken.None));
         Assert.Equal($"{Out} is not empty. Folders can only be downloaded into an empty or new folder.", error.Message);
+        Assert.Equal((DownloadRefusal.LocalFolderNotEmpty, Out), (error.Refusal, error.Path));
     }
 
     // ---- A single file ----
@@ -106,6 +107,7 @@ public sealed class DownloadServiceTests : IDisposable
         {
             var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Plan("/single.txt", Out));
             Assert.Equal($"{Path.Join(Out, "single.txt")} already exists.", error.Message);
+            Assert.Equal(DownloadRefusal.LocalNameTaken, error.Refusal);
         }
     }
 
@@ -239,6 +241,7 @@ public sealed class DownloadServiceTests : IDisposable
 
         Assert.Equal((1, 1), (result.Succeeded, result.Failed));
         Assert.Equal("network broke", result.Files.Single(f => f.File.RemotePath == "/Docs/report.txt").Error);
+        Assert.Equal(TransferFailureKind.Failed, result.Files.Single(f => f.File.RemotePath == "/Docs/report.txt").Failure?.Kind);
         Assert.False(File.Exists(Path.Join(Out, "report.txt")));
         Assert.Empty(Directory.EnumerateFiles(Out, "*" + DownloadService.PartialSuffix, SearchOption.AllDirectories));
         Assert.True(File.Exists(Path.Join(Out, "Sub", "inner.txt")));
@@ -258,6 +261,7 @@ public sealed class DownloadServiceTests : IDisposable
         var (_, result) = await Download("/single.txt", Out);
 
         Assert.Equal(1, result.Failed);
+        Assert.Equal(TransferFailureKind.LocalNameTaken, Assert.Single(result.Files).Failure?.Kind);
         Assert.Equal("mine", File.ReadAllText(Path.Join(Out, "single.txt")));
         Assert.False(File.Exists(Path.Join(Out, "single.txt" + DownloadService.PartialSuffix)));
     }
@@ -373,7 +377,7 @@ public sealed class DownloadServiceTests : IDisposable
 
         public void Retrying(FileToDownload file, TimeSpan delay, string reason) => Add($"retrying {file.RemotePath} in {delay.TotalSeconds:0}s: {reason}");
 
-        public void FileFinished(object? token, FileToDownload file, string? error) => Add($"finished {file.RemotePath}: {error ?? "ok"}");
+        public void FileFinished(object? token, FileToDownload file, TransferFailure? failure) => Add($"finished {file.RemotePath}: {failure?.Message ?? "ok"}");
 
         private void Add(string text)
         {
