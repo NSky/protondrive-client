@@ -1,6 +1,6 @@
 <p align="center">
   <img src="docs/images/social-preview.png" width="800"
-       alt="protondrive: command-line client for Proton Drive, with two-way folder sync">
+       alt="protondrive: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
 </p>
 
 # protondrive-client
@@ -22,10 +22,10 @@ folders.
 - [Features](#features)
 - [Install](#install)
   - [Background sync for each user](#background-sync-for-each-user)
-- [Building from source](#building-from-source) ([BUILDING.md](BUILDING.md))
-- [Commands](#commands) ([COMMANDS.md](COMMANDS.md))
+- [Building from source](#building-from-source) ([BUILDING.md](docs/BUILDING.md))
+- [Commands](#commands) ([COMMANDS.md](docs/COMMANDS.md))
 - [AI assistants (MCP)](#ai-assistants-mcp)
-- [Sync](#sync) ([SYNC.md](SYNC.md))
+- [Sync](#sync) ([SYNC.md](docs/SYNC.md))
 - [Where data is stored](#where-data-is-stored)
 - [Application identification](#application-identification)
 - [Disclaimer](#disclaimer)
@@ -40,11 +40,11 @@ folders.
   engine.
 - **Your password stays with Proton's code.** It is never stored, logged or accepted on the command line, and
   the login itself is Proton's (SRP: the password is not sent to the server). The
-  [security review](SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
+  [security review](docs/SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
   are handled.
 - **Sync follows the Drive events feed.** After the first sync, it asks Drive what changed since the last pass
   instead of walking the whole remote folder tree each time. That keeps it fast, and light on the API, with
-  large folders. See [Finding changes](SYNC.md#finding-changes).
+  large folders. See [Finding changes](docs/SYNC.md#finding-changes).
 
 ## Features
 
@@ -150,7 +150,7 @@ new version was installed. Services started by a version older than 0.2.7 do not
 
 ## Building from source
 
-See [BUILDING.md](BUILDING.md): prerequisites, the Proton packages, build and install, releases, and the projects.
+See [BUILDING.md](docs/BUILDING.md): prerequisites, the Proton packages, build and install, releases, and the projects.
 
 ## Commands
 
@@ -174,7 +174,7 @@ See [BUILDING.md](BUILDING.md): prerequisites, the Proton packages, build and in
 | `version`, `help` | | Show the version, or the help |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same. Every option, the progress display
-and each command's rules (what is checked first, exit codes) are in [COMMANDS.md](COMMANDS.md).
+and each command's rules (what is checked first, exit codes) are in [COMMANDS.md](docs/COMMANDS.md).
 
 ## AI assistants (MCP)
 
@@ -252,7 +252,7 @@ protondrive sync --watch                       # keep syncing until stopped
 Then keep it running in the background with `protondrive service enable` (see
 [Background sync for each user](#background-sync-for-each-user)).
 
-[SYNC.md](SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
+[SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
 keep both versions), the safety checks against accidents, and what is not synced.
 
 ## Where data is stored

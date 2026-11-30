@@ -1,7 +1,7 @@
 # How protondrive syncs
 
 The rules `protondrive sync` follows: how it decides what to do, what it never does, the safety checks, and how it
-runs in the background. The [README](README.md#sync) has the quick start, and [COMMANDS.md](COMMANDS.md) the
+runs in the background. The [README](../README.md#sync) has the quick start, and [COMMANDS.md](COMMANDS.md) the
 `sync` options.
 
 ## How it decides
@@ -120,7 +120,7 @@ why the refresh failed, when that is known. Once a pass succeeds after a warning
 ## Running it automatically
 
 `protondrive service enable` runs the sync as your own systemd user service (see
-[Background sync for each user](README.md#background-sync-for-each-user)). The installed units are:
+[Background sync for each user](../README.md#background-sync-for-each-user)). The installed units are:
 
 - `protondrive-sync-watch.service`: runs `sync --watch` continuously (the default).
 - `protondrive-sync.service` + `protondrive-sync.timer`: one pass every 15 minutes (`--timer`).

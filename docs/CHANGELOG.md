@@ -31,6 +31,10 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Fixed
 
+- **"Needs attention" messages can no longer control your terminal.** The summary printed when you open a terminal,
+  and the `PROTONDRIVE-SYNC-NEEDS-ATTENTION.txt` notice in a synced folder, now show control characters as visible
+  escapes (such as `\x1B`), like the rest of protondrive's output. Before, an error message containing them was
+  printed as is. Found in the security review; not judged exploitable.
 - **`upload` and sync no longer hang on a named pipe (FIFO), socket or device.** .NET shows these as ordinary
   files, so they were treated as files to upload, and reading a FIFO blocks forever: `upload` would hang, and
   `sync --watch` would stop syncing. Now the kernel is asked for the real file type. `upload` skips them (and refuses

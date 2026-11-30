@@ -3,7 +3,7 @@
 
 [Unit]
 Description=Proton Drive sync (one pass)
-Documentation=file://@DOCDIR@/SYNC.md file://@DOCDIR@/README.md
+Documentation=file://@DOCDIR@/docs/SYNC.md file://@DOCDIR@/README.md
 
 [Service]
 Type=oneshot

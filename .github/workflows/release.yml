@@ -4,14 +4,14 @@ name: Release
 #   protondrive-<version>-linux-x64.tar.gz, protondrive-<version>-linux-arm64.tar.gz, SHA256SUMS
 #   nsky-protondrive-client_<version>-1_amd64.deb / _arm64.deb (Debian, Ubuntu and derivatives)
 #   nsky-protondrive-client-<version>-1.x86_64.rpm / .aarch64.rpm (Fedora, openSUSE, RHEL and derivatives)
-# Each archive holds the program, the systemd user units, README, LICENSE and install.sh. The .deb and .rpm install
+# Each archive holds the program, the systemd user units, README, docs/COMMANDS.md, docs/SYNC.md, LICENSE and install.sh. The .deb and .rpm install
 # the same files into /usr (packaging/nfpm/nfpm.yaml, built with a pinned nfpm from packaging/nfpm/install-nfpm.sh).
 #
 # The Proton.* packages come from this owner's GitHub Packages feed. GITHUB_TOKEN can read them only if each
 # package (Proton.Sdk, Proton.Drive.Sdk, Proton.Drive.Sdk.Account, Proton.Cryptography) grants this repository
 # access: package settings > Manage Actions access > add this repository with the Read role.
 #
-# The release notes are the version's section of CHANGELOG.md (packaging/release-notes.sh). The tag is refused if
+# The release notes are the version's section of docs/CHANGELOG.md (packaging/release-notes.sh). The tag is refused if
 # that section is missing or still marked "Unreleased", so date its heading before tagging.
 #
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using NSkyLabs.ProtonDrive.Core.Text;
 
 namespace NSkyLabs.ProtonDrive.Sync;
 
@@ -254,8 +255,10 @@ internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair,
 
     private string FormatSummary(SyncPair pair, AttentionNotice notice)
     {
+        // Printed at login with cat (/etc/profile.d), past the app's terminal filter: one line, nothing that can
+        // control the terminal, whatever an error message or name contains.
         var where = Directory.Exists(pair.LocalPath) ? $" See {NoticePath(pair)}" : string.Empty;
-        return $"  {pair.LocalPath}: {_text.Summary(pair, notice)}.{where}";
+        return VisibleText.Escape($"  {pair.LocalPath}: {_text.Summary(pair, notice)}.{where}", keepLayout: false);
     }
 
     private string FormatNotice(SyncPair pair, AttentionNotice notice)
@@ -270,7 +273,9 @@ internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair,
         text.AppendLine(_text.Details(pair, notice).TrimEnd());
         text.AppendLine();
         text.AppendLine(_text.Footer.TrimEnd());
-        return text.ToString();
+
+        // It lists item names, and may be printed with cat: keep its lines, escape anything else.
+        return VisibleText.Escape(text.ToString(), keepLayout: true);
     }
 
     /// <summary>Writes only when the content changes (ignoring the "Updated" line), so file events do not loop.</summary>

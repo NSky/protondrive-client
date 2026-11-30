@@ -43,7 +43,9 @@ publish:
 	install -d $(STAGE)/profile.d
 	install -m 644 packaging/profile.d/protondrive.sh $(STAGE)/profile.d/
 	install -m 755 packaging/install.sh $(STAGE)/
-	install -m 644 README.md COMMANDS.md SYNC.md LICENSE $(STAGE)/
+	install -m 644 README.md LICENSE $(STAGE)/
+	install -d $(STAGE)/docs
+	install -m 644 docs/COMMANDS.md docs/SYNC.md $(STAGE)/docs/
 	echo "$(VERSION)" > $(STAGE)/VERSION
 	@echo "Built $(STAGE). Install with: sudo make install"
 

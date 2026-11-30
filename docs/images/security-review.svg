@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Summary card for SECURITY-REVIEW.md. Same palette as social-preview.svg.
+  Summary card for docs/SECURITY-REVIEW.md. Same palette as social-preview.svg.
   It states what the review was (the project's own, AI-assisted) rather than looking like a third-party certificate.
   Update the version, commit, date and counts when the review is redone.
   Render to check: rsvg-convert -w 1200 security-review.svg -o /tmp/security-review.png
@@ -8,7 +8,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440"
      role="img" aria-labelledby="title desc">
   <title id="title">protondrive security review summary</title>
-  <desc id="desc">Whole-repository security review of protondrive 0.2.10, 27 November 2026. No high- or
+  <desc id="desc">Whole-repository security review of protondrive 0.3.0, 30 November 2026. No high- or
     medium-severity issues. Reviewed by the project with AI
     assistance; not an independent audit.</desc>
   <defs>
@@ -41,8 +41,8 @@
 
   <g font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif">
     <text x="340" y="96" font-size="20" font-weight="600" letter-spacing="3" fill="#2dd4bf">SECURITY REVIEW</text>
-    <text x="338" y="150" font-size="44" font-weight="700" fill="#f1f5f9">protondrive 0.2.10</text>
-    <text x="340" y="186" font-size="22" fill="#94a3b8">Whole repository &#183; 27 November 2026</text>
+    <text x="338" y="150" font-size="44" font-weight="700" fill="#f1f5f9">protondrive 0.3.0</text>
+    <text x="340" y="186" font-size="22" fill="#94a3b8">Whole repository &#183; 30 November 2026</text>
 
     <!-- Results -->
     <g transform="translate(340 236)">
@@ -51,7 +51,7 @@
             stroke-linejoin="round"/>
       <text x="38" y="20" font-size="25" fill="#e2e8f0"><tspan font-weight="700" fill="#4ade80">0</tspan> high &#183; <tspan font-weight="700" fill="#4ade80">0</tspan> medium-severity issues</text>
     </g>
-    <text x="340" y="314" font-size="19" fill="#94a3b8">Password &#183; session &#183; TLS &#183; file names and paths &#183; child processes &#183; builds</text>
+    <text x="340" y="314" font-size="19" fill="#94a3b8">Password &#183; session &#183; TLS &#183; files and paths &#183; MCP server &#183; child processes &#183; builds</text>
   </g>
 
   <!-- What kind of review it was -->

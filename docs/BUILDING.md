@@ -1,7 +1,7 @@
 # Building protondrive from source
 
 How to build and install protondrive from this repository, how the Proton packages it needs are built, how
-releases are made, and how the code is organized. For using it, see the [README](README.md).
+releases are made, and how the code is organized. For using it, see the [README](../README.md).
 
 ## Prerequisites
 
@@ -81,7 +81,7 @@ container), and publishes them all with `SHA256SUMS` as a GitHub release (not ma
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).
 
-The release notes are the version's section of `CHANGELOG.md`, followed by a link to the full list of changes since
+The release notes are the version's section of `docs/CHANGELOG.md`, followed by a link to the full list of changes since
 the previous version and the notice that it is unofficial and provided as is; `packaging/release-notes.sh <version>` prints them. Before tagging, change
 the version's heading from `Unreleased` to the release date (`## [0.2.7] - 2026-11-27`): the workflow refuses a tag
 whose section is missing or still marked `Unreleased`, before building anything.
