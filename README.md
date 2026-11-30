@@ -22,10 +22,11 @@ folders.
 - [Features](#features)
 - [Install](#install)
   - [Background sync for each user](#background-sync-for-each-user)
-- [Building from source](#building-from-source) ([BUILDING.md](docs/BUILDING.md))
-- [Commands](#commands) ([COMMANDS.md](docs/COMMANDS.md))
+- [Building from source](#building-from-source)
+- [Commands](#commands)
 - [AI assistants (MCP)](#ai-assistants-mcp)
-- [Sync](#sync) ([SYNC.md](docs/SYNC.md))
+- [Sync](#sync)
+  - [Running it in the background](#running-it-in-the-background)
 - [Where data is stored](#where-data-is-stored)
 - [Application identification](#application-identification)
 - [Disclaimer](#disclaimer)
@@ -249,8 +250,21 @@ protondrive sync                               # one pass over all synced folder
 protondrive sync --watch                       # keep syncing until stopped
 ```
 
-Then keep it running in the background with `protondrive service enable` (see
-[Background sync for each user](#background-sync-for-each-user)).
+### Running it in the background
+
+`protondrive service enable` runs the sync as your own systemd user service, also after you log out (see
+[Background sync for each user](#background-sync-for-each-user)). The installed units are:
+
+- `protondrive-sync-watch.service`: runs `sync --watch` continuously (the default).
+- `protondrive-sync.service` + `protondrive-sync.timer`: one pass every 15 minutes (`--timer`).
+
+Two passes on the same folder never overlap (a lock per folder), so a sync started by hand or from cron while the
+service runs is safe. If the Proton session ends, the watch service exits with code 3 and stays stopped; run
+`protondrive login`, then `protondrive service enable` again. When a new version is installed, the watch service
+restarts on it once no pass is running (if the restart cannot be requested, it exits with code 75, which the unit
+treats as a clean exit, and systemd starts it again).
+
+### How sync works
 
 [SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
 keep both versions), the safety checks against accidents, and what is not synced.
