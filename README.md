@@ -23,8 +23,7 @@ folders.
 - **Built on Proton's own open-source libraries:** the [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk)
   and Proton's [cryptography library](https://github.com/ProtonDriveApps/dotnet-crypto). Login, keys,
   encryption and API calls all go through Proton's code; this project adds the command line and the sync
-  engine. Proton does not publish these libraries on nuget.org, so this repository builds the packages from Proton's
-  repositories, unchanged (see [Proton packages](#proton-packages)).
+  engine.
 - **Your password stays with Proton's code.** It is never stored, logged or accepted on the command line, and
   the login itself is Proton's (SRP: the password is not sent to the server). The
   [security review](SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
@@ -36,13 +35,13 @@ folders.
 ## Compared with Proton's official CLI
 
 Proton's own [Proton Drive CLI](https://proton.me/support/drive-cli) (June 2026) runs only when you run a command:
-as its [announcement](https://proton.me/blog/proton-drive-cli) says, only Proton's apps "include a full
-synchronization engine". protondrive brings that sync to the Linux terminal.
+as its [announcement](https://proton.me/blog/proton-drive-cli) says it does not include a full
+synchronization engine. protondrive brings that sync to the Linux terminal.
 
 | | Proton Drive CLI | protondrive |
 | --- | :---: | :---: |
 | Upload, download, list, trash | ✅ | ✅ |
-| Create folders, move, rename | — | ✅ |
+| Create folders, move, rename | ✅ | ✅ |
 | **Two-way folder sync** | ❌ | ✅ |
 | **Continuous background sync** (systemd service) | ❌ | ✅ |
 | **AI assistants** (MCP server) | ❌ | ✅ |
@@ -50,9 +49,6 @@ synchronization engine". protondrive brings that sync to the Linux terminal.
 | Sharing and public links | ✅ | ❌ |
 | Windows and macOS | ✅ | ❌ |
 | Made and supported by Proton | ✅ | ❌ |
-
-A dash means Proton's pages don't mention it. Compared with the official CLI as of November 2026 (version 0.x, still
-changing).
 
 ## Status
 
