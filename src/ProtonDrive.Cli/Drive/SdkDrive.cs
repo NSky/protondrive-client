@@ -5,10 +5,10 @@ using Proton.Drive.Sdk.Nodes.Move;
 namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
 /// <summary>
-/// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>),
-/// backed by the SDK.
+/// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>,
+/// <see cref="IDownloadDrive"/>), backed by the SDK.
 /// </summary>
-internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive
+internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive
 {
     private const int MaxAttemptsPerFile = 4;
 
@@ -66,6 +66,36 @@ internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive,
                 catch (Exception ex) when (controller.IsPaused && attempt < MaxAttemptsPerFile && !cancellationToken.IsCancellationRequested)
                 {
                     // The SDK pauses uploads that failed in a resumable way (e.g. a network error).
+                    var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                    request.OnRetry(delay, ex);
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                    controller.Resume();
+                }
+            }
+        }
+    }
+
+    public Task WalkAsync<TContext>(FolderNode root, TContext rootContext, Func<Node, TContext, TContext?> visit, CancellationToken cancellationToken)
+        where TContext : class =>
+        RemoteTreeWalker.WalkAsync(browser.Client, root, rootContext, visit, cancellationToken);
+
+    public async Task DownloadFileAsync(DownloadFileRequest request, CancellationToken cancellationToken)
+    {
+        using var downloader = await browser.Client.GetFileDownloaderAsync(request.File.ActiveRevision.Uid, cancellationToken).ConfigureAwait(false);
+        var controller = downloader.DownloadToStream(request.Output, (written, _) => request.OnProgress(written), cancellationToken);
+
+        await using (controller.ConfigureAwait(false))
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await controller.Completion.ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception ex) when (controller.IsPaused && attempt < MaxAttemptsPerFile && !cancellationToken.IsCancellationRequested)
+                {
+                    // The SDK pauses downloads that failed in a resumable way (e.g. a network error).
                     var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
                     request.OnRetry(delay, ex);
                     await Task.Delay(delay, cancellationToken).ConfigureAwait(false);

@@ -17,6 +17,8 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Changed
 
+- **`download` creates no local folders until it has listed everything.** Before, the folders were created while
+  listing Proton Drive, so a listing that failed partway left empty folders behind.
 - **`delete` reports every missing path at once.** Like `move`, it lists all the paths that do not exist, then
   `Nothing deleted.`, instead of stopping at the first one.
 - **`move` and `rename` report every missing source at once.** Before, the first missing path stopped the command

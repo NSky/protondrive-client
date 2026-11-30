@@ -13,9 +13,10 @@ namespace NSkyLabs.ProtonDrive.Sync.Tests;
 /// through become the ancestors, trashed items are invisible), and moves, trashing and deletions change the tree.
 /// Results come back in reverse order, so callers must match them by node, not by position.
 /// </summary>
-internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive
+internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive
 {
     private readonly Dictionary<NodeUid, Node> _nodes = [];
+    private readonly Dictionary<NodeUid, byte[]> _contents = [];
     private int _next;
 
     public FakeDrive()
@@ -67,12 +68,45 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive
 
     private int _concurrentUploads;
 
+    /// <summary>Downloads of files with these names write half their content, then fail.</summary>
+    public HashSet<string> FailDownloadNames { get; } = [];
+
+    /// <summary>Downloads of files with these names are paused once and retried.</summary>
+    public HashSet<string> RetryDownloadNames { get; } = [];
+
+    /// <summary>Called with the file just before its content is written, to change the local disk meanwhile.</summary>
+    public Action<FileNode>? BeforeDownload { get; set; }
+
+    public TimeSpan DownloadDelay { get; set; }
+
+    public int MaxConcurrentDownloads { get; private set; }
+
+    private int _concurrentDownloads;
+
     /// <summary>This node is found by name, but the copy returned from a lookup has an undecryptable name.</summary>
     public NodeUid? UndecryptableOnResolve { get; set; }
 
     public Node Folder(string path) => Add(path, isFolder: true, trashed: false, decryptable: true);
 
     public Node File(string path, bool trashed = false, bool decryptable = true) => Add(path, isFolder: false, trashed, decryptable);
+
+    /// <summary>A file with content, a media type and a claimed modification time, for downloads.</summary>
+    public FileNode File(string path, string content, string mediaType = "text/plain", DateTimeOffset? modified = null)
+    {
+        var file = (FileNode)Add(path, isFolder: false, trashed: false, decryptable: true);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(content);
+        file = file with
+        {
+            MediaType = mediaType,
+            ActiveRevision = file.ActiveRevision with { ClaimedSize = bytes.Length, StorageSize = bytes.Length + 100, ClaimedModificationTime = modified },
+        };
+        _nodes[file.Uid] = file;
+        _contents[file.Uid] = bytes;
+        return file;
+    }
+
+    /// <summary>Changes a node in place (for example to make its name undecryptable).</summary>
+    public void Replace(Node node) => _nodes[node.Uid] = node;
 
     public NodeUid Uid(string path) => Find(RemotePath.Parse(path)) ?? throw new InvalidOperationException($"{path} is not in the fake drive.");
 
@@ -238,6 +272,70 @@ internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive
         finally
         {
             Interlocked.Decrement(ref _concurrentUploads);
+        }
+    }
+
+    public async Task WalkAsync<TContext>(FolderNode root, TContext rootContext, Func<Node, TContext, TContext?> visit, CancellationToken cancellationToken)
+        where TContext : class
+    {
+        var level = new List<(NodeUid Folder, TContext Context)> { (root.Uid, rootContext) };
+        while (level.Count > 0)
+        {
+            var next = new List<(NodeUid, TContext)>();
+
+            // Reverse order within a level: callers must not rely on it (the SDK gives no order either).
+            foreach (var (folder, context) in level)
+            {
+                foreach (var child in Children(folder).Reverse().ToList())
+                {
+                    await Task.Yield();
+                    if (visit(child, context) is { } childContext && child is FolderNode)
+                    {
+                        next.Add((child.Uid, childContext));
+                    }
+                }
+            }
+
+            level = next;
+        }
+    }
+
+    public async Task DownloadFileAsync(DownloadFileRequest request, CancellationToken cancellationToken)
+    {
+        var running = Interlocked.Increment(ref _concurrentDownloads);
+        lock (_contents)
+        {
+            MaxConcurrentDownloads = Math.Max(MaxConcurrentDownloads, running);
+        }
+
+        try
+        {
+            if (DownloadDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(DownloadDelay, cancellationToken);
+            }
+
+            var name = request.File.Name.GetValueOrDefault() ?? string.Empty;
+            BeforeDownload?.Invoke(request.File);
+            var content = _contents.TryGetValue(request.File.Uid, out var bytes) ? bytes : System.Text.Encoding.UTF8.GetBytes($"content of {name}");
+
+            if (RetryDownloadNames.Contains(name))
+            {
+                request.OnRetry(TimeSpan.FromSeconds(2), new IOException("connection reset"));
+            }
+
+            if (FailDownloadNames.Contains(name))
+            {
+                await request.Output.WriteAsync(content.AsMemory(0, content.Length / 2), cancellationToken);
+                throw new IOException("network broke");
+            }
+
+            await request.Output.WriteAsync(content, cancellationToken);
+            request.OnProgress(content.Length);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _concurrentDownloads);
         }
     }
 
