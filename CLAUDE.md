@@ -51,7 +51,10 @@ remove, run one pass, watch) in Sync (`Sync/Api/`), plus the SDK-free result, pr
 CLI and the MCP server are built on this API (`info`, `sync` runs and login details still use internals: they show
 SDK details or need the engine's observer). Public signatures never use Proton SDK types: the API has its own (`DriveItem`,
 `TransferOutcome`, `SyncRunResult`, ...). `PublicApiTests` pins the list of public types and fails on an SDK type in
-a public signature; make a type public on purpose, and add it there. `DriveFiles` runs on `IDriveBackend`, so
+a public signature; make a type public on purpose, and add it there. The public methods also never let an SDK
+exception out: `ApiErrors.Translate` wraps each one and turns the SDK's `ProtonApiException` into
+`ProtonDriveApiException` (with a `ProtonApiErrorKind`: session ended, human verification, other). The CLI still
+catches the SDK's own exception for the commands that use internals. `DriveFiles` runs on `IDriveBackend`, so
 `PublicApiBehaviourTests` covers it on `FakeDrive`. Both libraries ship XML docs.
 
 The file commands run on services that print nothing: `MoveService`, `DeleteService`, `UploadService`,
@@ -67,9 +70,12 @@ reads the SDK nodes directly, for details the API does not carry.
 
 The libraries take their folders and identity from `ProtonDriveOptions` (Core): the config folder (session,
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
-`Program.cs` builds it once with `ProtonDriveOptions.ForThisUser()` and passes it down; `AuthenticatedContext.Options`
-and `SyncPairStore.Options` carry it on. Library code must not read `AppInfo`'s paths or identity directly, so
-another app (or a test, on temporary folders) can keep its data elsewhere.
+`ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders.
+The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
+once with `AppInfo.ForThisUser()` and passes them down; `AuthenticatedContext.Options` and `SyncPairStore.Options`
+carry them on, so another app (or a test, on temporary folders) can keep its data elsewhere. The libraries never
+write to the console: the HTTP trace goes to `ProtonDriveOptions.HttpLog`, which the CLI points at stderr when
+`PROTONDRIVE_DEBUG_HTTP` is set. `AttentionTextTests` fails on `Console.` in Core or Sync code.
 
 Progress and session state are per operation, never process-wide. Library code reports long steps with
 `Activity.Begin(...)`; they go to the `ActivityTracker` the caller set with `Activity.Track(tracker)`, carried by an

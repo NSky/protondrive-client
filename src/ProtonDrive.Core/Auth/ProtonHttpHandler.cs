@@ -21,8 +21,10 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 /// released, so the next process to refresh sees them.</item>
 /// </list>
 /// </remarks>
-internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus refreshStatus) : DelegatingHandler
+internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus refreshStatus, HttpTrace? trace = null) : DelegatingHandler
 {
+    private readonly HttpTrace _trace = trace ?? HttpTrace.Off;
+
     private const string RefreshPath = "auth/v4/refresh";
     private const string SessionIdHeader = "x-pm-uid";
 
@@ -33,7 +35,7 @@ internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus r
             || !request.Headers.TryGetValues(SessionIdHeader, out var sessionIdValues)
             || sessionIdValues.FirstOrDefault() is not { } sessionId)
         {
-            return await HttpTrace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
+            return await _trace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
         }
 
         return await RefreshAsync(request, sessionId, cancellationToken).ConfigureAwait(false);
@@ -51,7 +53,7 @@ internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus r
             && sentRefreshToken is not null
             && stored.RefreshToken != sentRefreshToken)
         {
-            HttpTrace.Note($"{request.Method} {request.RequestUri} answered with tokens refreshed by another process");
+            _trace.Note($"{request.Method} {request.RequestUri} answered with tokens refreshed by another process");
             refreshStatus.RecordSuccess();
             return CreateRefreshResponse(request, stored);
         }
@@ -59,7 +61,7 @@ internal sealed class ProtonHttpHandler(SessionStore store, TokenRefreshStatus r
         HttpResponseMessage response;
         try
         {
-            response = await HttpTrace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
+            response = await _trace.SendAsync(request, base.SendAsync, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

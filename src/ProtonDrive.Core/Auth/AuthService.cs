@@ -1,3 +1,4 @@
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using Proton.Drive.Sdk.Account;
 using Proton.Drive.Sdk.Account.Authentication;
 using Proton.Drive.Sdk.Account.Users;
@@ -58,7 +59,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
             {
                 CacheRepository = cache,
                 UserAgent = driveOptions.UserAgent,
-                CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus),
+                CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus, HttpTrace.For(driveOptions)),
             };
 
             var session = await ProtonApiSession.BeginAsync(username, password, driveOptions.AppVersion, options, cancellationToken)
@@ -126,7 +127,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
         var options = new ProtonClientOptions
         {
             UserAgent = driveOptions.UserAgent,
-            CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus),
+            CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus, HttpTrace.For(driveOptions)),
         };
 
         var session = ProtonApiSession.Resume(

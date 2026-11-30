@@ -17,7 +17,6 @@ internal sealed class SyncUsageException(string message) : Exception(message);
 /// </summary>
 internal static class SyncCommand
 {
-    private const int InvalidRefreshTokenCode = 10013;
 
     /// <summary>Exit code of <c>sync --watch</c> when the session has ended (see contrib/systemd).</summary>
     private const int SessionEndedExitCode = 3;

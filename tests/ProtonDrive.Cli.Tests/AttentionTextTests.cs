@@ -137,8 +137,20 @@ public sealed class AttentionTextTests : IDisposable
     [Fact]
     public void The_libraries_name_no_cli_command_or_option()
     {
+        Assert.Empty(LibraryLinesMatching(new Regex(@"AppInfo\.CommandName|journalctl|""[^""]*\s--(force|parents|recursive|permanent|yes|max-read|local-dir)\b", RegexOptions.CultureInvariant)));
+    }
+
+    /// <summary>Everything the user sees is the app's to show: the libraries report through events, results and options.</summary>
+    [Fact]
+    public void The_libraries_never_write_to_the_console()
+    {
+        Assert.Empty(LibraryLinesMatching(new Regex(@"\bConsole\.", RegexOptions.CultureInvariant)));
+    }
+
+    /// <summary>Lines of code (not comments) in Core and Sync that match <paramref name="pattern"/>.</summary>
+    private static List<string> LibraryLinesMatching(Regex pattern)
+    {
         var root = FindRepositoryRoot();
-        var forbidden = new Regex(@"AppInfo\.CommandName|journalctl|""[^""]*\s--(force|parents|recursive|permanent|yes|max-read|local-dir)\b", RegexOptions.CultureInvariant);
         var offenders = new List<string>();
 
         foreach (var project in new[] { "ProtonDrive.Core", "ProtonDrive.Sync" })
@@ -154,7 +166,7 @@ public sealed class AttentionTextTests : IDisposable
                 for (var i = 0; i < lines.Length; i++)
                 {
                     var code = lines[i].TrimStart();
-                    if (!code.StartsWith("//", StringComparison.Ordinal) && forbidden.IsMatch(code))
+                    if (!code.StartsWith("//", StringComparison.Ordinal) && pattern.IsMatch(code))
                     {
                         offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {code}");
                     }
@@ -162,7 +174,7 @@ public sealed class AttentionTextTests : IDisposable
             }
         }
 
-        Assert.Empty(offenders);
+        return offenders;
     }
 
     private static string FindRepositoryRoot()

@@ -11,7 +11,7 @@ public sealed record LogoutResult(bool WasLoggedIn, string? Warning);
 /// <summary>
 /// The Proton account an app works with: signs in, resumes the saved login, and signs out. The login is kept in
 /// <see cref="ProtonDriveOptions.ConfigDirectory"/>, shared with other processes that use the same folder (the
-/// command-line client and its background sync, for <see cref="ProtonDriveOptions.ForThisUser"/>).
+/// command-line client and its background sync, for <see cref="ProtonDriveOptions.ForUser"/> with <c>protondrive</c>).
 /// </summary>
 /// <example>
 /// <code>
@@ -40,23 +40,23 @@ public sealed class ProtonDriveAccount
     public bool HasSavedLogin => _store.Load() is not null;
 
     /// <summary>Signs in, asking <paramref name="prompter"/> for the password, a 2FA code and the mailbox password as needed.</summary>
-    public async Task<ProtonDriveSession> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken)
+    public Task<ProtonDriveSession> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         return new ProtonDriveSession(await _auth.LoginAsync(prompter, username, cancellationToken).ConfigureAwait(false));
-    }
+    });
 
     /// <summary>Opens the saved login. Throws <see cref="NotLoggedInException"/> when there is none.</summary>
-    public async Task<ProtonDriveSession> ResumeAsync(CancellationToken cancellationToken)
+    public Task<ProtonDriveSession> ResumeAsync(CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         return new ProtonDriveSession(await _auth.ResumeAsync(cancellationToken).ConfigureAwait(false));
-    }
+    });
 
     /// <summary>Ends the session on the server and deletes the saved login.</summary>
-    public async Task<LogoutResult> LogoutAsync(CancellationToken cancellationToken)
+    public Task<LogoutResult> LogoutAsync(CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var (wasLoggedIn, warning) = await _auth.LogoutAsync(cancellationToken).ConfigureAwait(false);
         return new LogoutResult(wasLoggedIn, warning);
-    }
+    });
 }
 
 /// <summary>A signed-in Proton session, and the user's files in it.</summary>

@@ -38,7 +38,7 @@ await using var activityStatus = ActivityStatus.Start(
     activity);
 
 // Where this user's data lives, and how the client identifies itself: built once and passed down.
-var options = ProtonDriveOptions.ForThisUser();
+var options = AppInfo.ForThisUser();
 var sessionStore = new SessionStore(options.ConfigDirectory);
 var account = new ProtonDriveAccount(options);
 var command = args.Length > 0 ? args[0] : "help";
@@ -275,9 +275,15 @@ catch (Exception ex) when (ex is RemotePathNotFoundException or DownloadTargetEx
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
-catch (ProtonApiException ex)
+catch (ProtonDriveApiException ex)
 {
     Console.Error.WriteLine(DescribeApiError(ex));
+    return 1;
+}
+catch (ProtonApiException ex)
+{
+    // From the commands that still use the SDK directly (info, whoami, sync).
+    Console.Error.WriteLine(DescribeApiError(ApiErrors.From(ex)));
     return 1;
 }
 catch (OperationCanceledException)
@@ -309,12 +315,12 @@ static string? GetOption(string[] args, string longName, string shortName)
     return null;
 }
 
-static string DescribeApiError(ProtonApiException ex)
+static string DescribeApiError(ProtonDriveApiException ex)
 {
-    var hint = ex.Code switch
+    var hint = ex.Kind switch
     {
-        9001 => " Human verification (CAPTCHA) was requested; this client cannot complete it yet. Try signing in via the web once, then retry later.",
-        10013 => $" The session has expired. Run '{AppInfo.CommandName} login' again.",
+        ProtonApiErrorKind.HumanVerificationRequired => " Human verification (CAPTCHA) was requested; this client cannot complete it yet. Try signing in via the web once, then retry later.",
+        ProtonApiErrorKind.SessionEnded => $" The session has expired. Run '{AppInfo.CommandName} login' again.",
         _ => string.Empty,
     };
 

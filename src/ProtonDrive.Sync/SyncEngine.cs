@@ -287,7 +287,8 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
                 RaiseAttention(pair, state, new AttentionNotice(AttentionKind.FolderUnavailable) { Reason = ex.Message });
                 return;
 
-            case Proton.Sdk.Api.ProtonApiException { Code: 10013 } or Core.Auth.NotLoggedInException:
+            case Core.Auth.NotLoggedInException:
+            case var _ when ApiErrors.IsSessionEnded(ex):
                 RaiseAttention(pair, state, SyncAttention.SessionEndedNotice);
                 return;
         }

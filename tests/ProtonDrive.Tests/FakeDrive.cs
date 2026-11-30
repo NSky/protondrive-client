@@ -37,6 +37,9 @@ internal sealed class FakeDrive : IDriveBackend
     /// <summary>Moves of these nodes fail.</summary>
     public HashSet<NodeUid> FailUids { get; } = [];
 
+    /// <summary>When set, every path lookup throws it, as the SDK does when Proton refuses a request.</summary>
+    public Exception? LookupFailure { get; set; }
+
     /// <summary>Moves of these nodes get no result.</summary>
     public HashSet<NodeUid> SkipResultUids { get; } = [];
 
@@ -119,6 +122,11 @@ internal sealed class FakeDrive : IDriveBackend
 
     public Task<Node> ResolveAsync(RemotePath path, List<Node> ancestors, CancellationToken cancellationToken)
     {
+        if (LookupFailure is { } failure)
+        {
+            throw failure;
+        }
+
         var current = _nodes[RootUid];
         foreach (var segment in path.Segments)
         {

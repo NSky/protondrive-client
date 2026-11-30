@@ -178,7 +178,7 @@ public sealed class DriveFiles
     private IMoveDrive Lookup => _drive;
 
     /// <summary>One level of a folder (or the file itself), folders first, then by name. Items in the trash are left out.</summary>
-    public async Task<IReadOnlyList<DriveItem>> ListAsync(string path, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<DriveItem>> ListAsync(string path, CancellationToken cancellationToken) => ApiErrors.Translate<IReadOnlyList<DriveItem>>(async () =>
     {
         var remote = RemotePath.Parse(path);
         var node = await Lookup.ResolveAsync(remote, [], cancellationToken).ConfigureAwait(false);
@@ -199,31 +199,29 @@ public sealed class DriveFiles
             .OrderBy(i => i.Kind == DriveItemKind.Folder ? 0 : 1)
             .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(i => i.Name, StringComparer.Ordinal)];
-    }
+    });
 
     /// <summary>One file or folder. Throws <see cref="RemotePathNotFoundException"/> if it does not exist.</summary>
-    public async Task<DriveItem> GetItemAsync(string path, CancellationToken cancellationToken)
+    public Task<DriveItem> GetItemAsync(string path, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var remote = RemotePath.Parse(path);
         return ToItem(remote.ToString(), await Lookup.ResolveAsync(remote, [], cancellationToken).ConfigureAwait(false));
-    }
+    });
 
     /// <summary>A UTF-8 text file's contents, up to <paramref name="maxBytes"/>, read into memory only.</summary>
-    public Task<TextReadResult> ReadTextAsync(string path, long maxBytes, CancellationToken cancellationToken)
-    {
-        return TextFileReader.ReadAsync(_drive, RemotePath.Parse(path).ToString(), maxBytes, cancellationToken);
-    }
+    public Task<TextReadResult> ReadTextAsync(string path, long maxBytes, CancellationToken cancellationToken) => ApiErrors.Translate(() =>
+        TextFileReader.ReadAsync(_drive, RemotePath.Parse(path).ToString(), maxBytes, cancellationToken));
 
     /// <summary>
     /// Creates folders, each path on its own. Without <paramref name="parents"/>, the parent must exist and the folder
     /// must not; with it, missing parents are created and existing folders are fine. <paramref name="onEach"/> is told
     /// about each path as it is done.
     /// </summary>
-    public async Task<IReadOnlyList<FolderCreation>> CreateFoldersAsync(
+    public Task<IReadOnlyList<FolderCreation>> CreateFoldersAsync(
         IEnumerable<string> paths,
         bool parents,
         Action<FolderCreation>? onEach,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApiErrors.Translate<IReadOnlyList<FolderCreation>>(async () =>
     {
         static FolderCreation ToCreation(MkdirResult r) => new(r.Path.ToString(), r.Created, r.Problem);
 
@@ -231,7 +229,7 @@ public sealed class DriveFiles
             .CreateAsync([.. paths.Select(RemotePath.Parse)], parents, onEach is null ? null : r => onEach(ToCreation(r)), cancellationToken)
             .ConfigureAwait(false);
         return [.. results.Select(ToCreation)];
-    }
+    });
 
     /// <summary>
     /// Moves items into an existing folder, or one item to a new path (a rename when the folder is the same).
@@ -242,10 +240,8 @@ public sealed class DriveFiles
         string destination,
         IReadOnlyList<SyncedFolder>? syncedFolders,
         Action<MovedItem>? onMoved,
-        CancellationToken cancellationToken)
-    {
-        return MoveAsync([.. sources.Select(RemotePath.Parse)], RemotePath.Parse(destination), MoveMode.Move, syncedFolders, onMoved, cancellationToken);
-    }
+        CancellationToken cancellationToken) => ApiErrors.Translate(() =>
+        MoveAsync([.. sources.Select(RemotePath.Parse)], RemotePath.Parse(destination), MoveMode.Move, syncedFolders, onMoved, cancellationToken));
 
     /// <summary>Gives an item a new name in its folder. A name taken by anything, also a folder, is refused.</summary>
     public Task<MoveResult> RenameAsync(
@@ -253,7 +249,7 @@ public sealed class DriveFiles
         string newName,
         IReadOnlyList<SyncedFolder>? syncedFolders,
         Action<MovedItem>? onMoved,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApiErrors.Translate(() =>
     {
         if (RenameRules.Check(newName) is { } problem)
         {
@@ -264,40 +260,36 @@ public sealed class DriveFiles
         var remote = RemotePath.Parse(path);
         var target = remote.IsRoot ? RemotePath.Root : RenameRules.NewPath(remote, newName);
         return MoveAsync([remote], target, MoveMode.Rename, syncedFolders, onMoved, cancellationToken);
-    }
+    });
 
     /// <summary>Moves items to the Proton Drive trash, where they can be restored. Folders need <paramref name="recursive"/>.</summary>
-    public Task<DeleteResult> TrashAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken)
-    {
-        return PlanAndDeleteAsync(paths, recursive, permanent: false, syncedFolders, cancellationToken);
-    }
+    public Task<DeleteResult> TrashAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken) => ApiErrors.Translate(() =>
+        PlanAndDeleteAsync(paths, recursive, permanent: false, syncedFolders, cancellationToken));
 
     /// <summary>Deletes items for good: they go to the trash first and are then deleted from it. This cannot be undone.</summary>
-    public Task<DeleteResult> DeletePermanentlyAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken)
-    {
-        return PlanAndDeleteAsync(paths, recursive, permanent: true, syncedFolders, cancellationToken);
-    }
+    public Task<DeleteResult> DeletePermanentlyAsync(IEnumerable<string> paths, bool recursive, IReadOnlyList<SyncedFolder>? syncedFolders, CancellationToken cancellationToken) => ApiErrors.Translate(() =>
+        PlanAndDeleteAsync(paths, recursive, permanent: true, syncedFolders, cancellationToken));
 
     /// <summary>
     /// Checks what deleting <paramref name="paths"/> would do, without changing anything: the items, any problems, and
     /// the sync notes. Show it to the user, then pass it to <see cref="DeleteAsync"/>.
     /// </summary>
-    public async Task<DeletionPlan> PlanDeletionAsync(
+    public Task<DeletionPlan> PlanDeletionAsync(
         IEnumerable<string> paths,
         bool recursive,
         bool permanent,
         IReadOnlyList<SyncedFolder>? syncedFolders,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var plan = await new DeleteService(_drive)
             .PlanAsync([.. paths.Select(RemotePath.Parse)], recursive, permanent, cancellationToken)
             .ConfigureAwait(false);
         IReadOnlyList<string> notes = plan.CanDelete ? [.. DeleteService.GetSyncNotes(plan, syncedFolders ?? [])] : [];
         return new DeletionPlan(plan, notes);
-    }
+    });
 
     /// <summary>Carries out a plan from <see cref="PlanDeletionAsync"/>. A plan with problems deletes nothing.</summary>
-    public async Task<DeleteResult> DeleteAsync(DeletionPlan plan, CancellationToken cancellationToken)
+    public Task<DeleteResult> DeleteAsync(DeletionPlan plan, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         if (!plan.CanDelete)
         {
@@ -306,14 +298,14 @@ public sealed class DriveFiles
 
         var results = await new DeleteService(_drive).ExecuteAsync(plan.Plan, cancellationToken).ConfigureAwait(false);
         return new DeleteResult([], [.. results.Select(r => new DeletedItem(r.Item.Path.ToString(), r.Item.IsFolder, r.FailedAt, r.Error))], plan.SyncNotes);
-    }
+    });
 
     /// <summary>
     /// Uploads a local file, or a folder with everything in it, into an existing remote folder. If any name is taken,
     /// nothing is uploaded (see <see cref="TransferOutcome.Conflicts"/>). Throws <see cref="UploadTargetException"/>
     /// when the local path or the remote folder cannot be used.
     /// </summary>
-    public async Task<TransferOutcome> UploadAsync(string localPath, string remoteFolder, ITransferEvents? events, CancellationToken cancellationToken)
+    public Task<TransferOutcome> UploadAsync(string localPath, string remoteFolder, ITransferEvents? events, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var service = new UploadService(_drive);
         var request = await service.PrepareAsync(localPath, RemotePath.Parse(remoteFolder), cancellationToken).ConfigureAwait(false);
@@ -332,13 +324,13 @@ public sealed class DriveFiles
             FoldersCreated = result.FoldersCreated,
             StoppedBecause = result.StoppedBecause,
         };
-    }
+    });
 
     /// <summary>
     /// Downloads a file into a local folder, or a folder's contents into an empty or new local folder. Nothing local is
     /// ever overwritten. Throws <see cref="DownloadTargetException"/> when the download cannot start.
     /// </summary>
-    public async Task<TransferOutcome> DownloadAsync(string remotePath, string localFolder, ITransferEvents? events, CancellationToken cancellationToken)
+    public Task<TransferOutcome> DownloadAsync(string remotePath, string localFolder, ITransferEvents? events, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var service = new DownloadService(_drive);
         var request = await service.PrepareAsync(RemotePath.Parse(remotePath), localFolder, cancellationToken).ConfigureAwait(false);
@@ -351,7 +343,7 @@ public sealed class DriveFiles
             Skipped = plan.Skipped,
             FoldersCreated = plan.FoldersToCreate.Count,
         };
-    }
+    });
 
     private async Task<MoveResult> MoveAsync(
         IReadOnlyList<RemotePath> sources,

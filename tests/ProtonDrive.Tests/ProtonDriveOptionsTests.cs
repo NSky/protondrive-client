@@ -14,14 +14,16 @@ public sealed class ProtonDriveOptionsTests : IDisposable
     public void Dispose() => Directory.Delete(_temp, recursive: true);
 
     [Fact]
-    public void The_defaults_are_the_command_line_client_s()
+    public void An_app_s_user_folders_are_named_after_it_and_it_gives_its_own_identity()
     {
-        var options = ProtonDriveOptions.ForThisUser();
+        var options = ProtonDriveOptions.ForUser("my-app", "external-drive-myapp@1.0.0-stable", "my-app/1.0");
 
-        Assert.Equal(AppInfo.ConfigDirectory, options.ConfigDirectory);
-        Assert.Equal(AppInfo.StateDirectory, options.StateDirectory);
-        Assert.Equal(AppInfo.ProtonAppVersion, options.AppVersion);
-        Assert.Equal(AppInfo.UserAgent, options.UserAgent);
+        Assert.Equal("my-app", Path.GetFileName(options.ConfigDirectory));
+        Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
+        Assert.NotEqual(options.ConfigDirectory, options.StateDirectory);
+        Assert.Equal("external-drive-myapp@1.0.0-stable", options.AppVersion);
+        Assert.Equal("my-app/1.0", options.UserAgent);
+        Assert.Null(options.HttpLog);
     }
 
     [Fact]

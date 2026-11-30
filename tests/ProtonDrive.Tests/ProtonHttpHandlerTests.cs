@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using NSkyLabs.ProtonDrive.Core;
 using NSkyLabs.ProtonDrive.Core.Auth;
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 
 namespace NSkyLabs.ProtonDrive.Tests;
 
@@ -128,6 +130,44 @@ public sealed class ProtonHttpHandlerTests : IDisposable
         PasswordMode = 1,
         KeyPassphrases = [],
     };
+
+    [Fact]
+    public async Task Requests_are_traced_to_the_app_s_log_with_credentials_redacted()
+    {
+        var lines = new List<string>();
+        var options = new ProtonDriveOptions
+        {
+            ConfigDirectory = _directory,
+            StateDirectory = _directory,
+            AppVersion = "test",
+            UserAgent = "test",
+            HttpLog = lines.Add,
+            HttpLogHeaders = true,
+        };
+        var handler = new ProtonHttpHandler(new SessionStore(_directory), new TokenRefreshStatus(), HttpTrace.For(options))
+        {
+            InnerHandler = new StatusServer(HttpStatusCode.OK),
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://drive-api.example/") };
+        using var request = new HttpRequestMessage(HttpMethod.Get, "core/v4/users");
+        request.Headers.Add("Authorization", "Bearer secret-access-token");
+        request.Headers.Add("x-pm-appversion", "test");
+
+        (await client.SendAsync(request, TestContext.Current.CancellationToken)).Dispose();
+
+        Assert.Contains("  Authorization: <redacted>", lines);
+        Assert.Contains("  x-pm-appversion: test", lines);
+        Assert.Contains(lines, l => l.StartsWith("GET https://drive-api.example/core/v4/users -> 200 (", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains("secret-access-token", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_a_log_nothing_is_traced()
+    {
+        var options = new ProtonDriveOptions { ConfigDirectory = _directory, StateDirectory = _directory, AppVersion = "test", UserAgent = "test" };
+
+        Assert.Same(HttpTrace.Off, HttpTrace.For(options));
+    }
 
     private sealed class StatusServer(HttpStatusCode status) : HttpMessageHandler
     {

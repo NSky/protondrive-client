@@ -161,10 +161,8 @@ public sealed class SyncFolders
     /// <see cref="SyncFolderRefusedException"/> when the folders cannot be synced, for example because one overlaps a
     /// synced folder: a file would then be synced twice.
     /// </summary>
-    public Task<SyncFolderAdded> AddAsync(ProtonDriveSession session, string localPath, string remotePath, CancellationToken cancellationToken)
-    {
-        return AddAsync(session.Backend, localPath, remotePath, cancellationToken);
-    }
+    public Task<SyncFolderAdded> AddAsync(ProtonDriveSession session, string localPath, string remotePath, CancellationToken cancellationToken) => ApiErrors.Translate(() =>
+        AddAsync(session.Backend, localPath, remotePath, cancellationToken));
 
     internal async Task<SyncFolderAdded> AddAsync(IDriveBackend drive, string localArgument, string remoteArgument, CancellationToken cancellationToken)
     {
@@ -256,12 +254,12 @@ public sealed class SyncFolders
     /// Syncs one folder once. Throws <see cref="SyncFolderNotFoundException"/> if no synced folder has that ID or local
     /// path. Long steps report to the caller's activity tracker (see <c>Activity.Track</c>).
     /// </summary>
-    public async Task<SyncRunResult> RunOnceAsync(
+    public Task<SyncRunResult> RunOnceAsync(
         ProtonDriveSession session,
         string idOrLocalPath,
         SyncRunOptions? options,
         ISyncEvents? events,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var pair = SyncPairStore.Find(_store.Load(), idOrLocalPath) ?? throw new SyncFolderNotFoundException(idOrLocalPath);
         var folder = ToFolder(pair);
@@ -278,7 +276,7 @@ public sealed class SyncFolders
             cancellationToken).ConfigureAwait(false);
 
         return ToResult(folder, result);
-    }
+    });
 
     /// <summary>
     /// Keeps folders in sync until <paramref name="cancellationToken"/> is cancelled: it reacts to local changes, checks
@@ -287,11 +285,11 @@ public sealed class SyncFolders
     /// the session has ended, the folders are marked as needing attention and <see cref="NotLoggedInException"/> is
     /// thrown.
     /// </summary>
-    public async Task WatchAsync(
+    public Task WatchAsync(
         ProtonDriveSession session,
         IReadOnlyList<string>? idsOrLocalPaths,
         ISyncEvents? events,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
         var all = _store.Load();
         List<SyncPair> pairs = idsOrLocalPaths is null or { Count: 0 }
@@ -316,11 +314,11 @@ public sealed class SyncFolders
 
             throw new NotLoggedInException();
         }
-    }
+    });
 
     /// <summary>Errors that retrying will not fix: the session is gone, so the user must log in again.</summary>
     internal static bool IsSessionEnded(Exception ex) =>
-        ex is NotLoggedInException or Proton.Sdk.Api.ProtonApiException { Code: 10013 };
+        ex is NotLoggedInException || ApiErrors.IsSessionEnded(ex);
 
     private static SyncRunResult ToResult(SyncFolder folder, SyncPassResult result) => new(
         folder,

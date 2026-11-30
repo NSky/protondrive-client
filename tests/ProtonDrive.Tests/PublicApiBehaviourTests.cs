@@ -188,6 +188,26 @@ public sealed class PublicApiBehaviourTests : IDisposable
         Assert.Equal(DownloadRefusal.LocalFolderNotEmpty, again.Refusal);
     }
 
+    // ---- Errors ----
+
+    [Theory]
+    [InlineData(10013, ProtonApiErrorKind.SessionEnded)]
+    [InlineData(9001, ProtonApiErrorKind.HumanVerificationRequired)]
+    [InlineData(2501, ProtonApiErrorKind.Other)]
+    public async Task Proton_api_errors_come_out_as_the_library_s_own_exception(int code, ProtonApiErrorKind kind)
+    {
+        _drive.LookupFailure = new Proton.Sdk.Api.ProtonApiException("Refused", 422, code);
+
+        var error = await Assert.ThrowsAsync<ProtonDriveApiException>(() => _files.ListAsync("/Docs", Ct));
+        await Assert.ThrowsAsync<ProtonDriveApiException>(() => _files.MoveAsync(["/top.txt"], "/Docs", null, null, Ct));
+        await Assert.ThrowsAsync<ProtonDriveApiException>(() => _files.DownloadAsync("/top.txt", _temp, null, Ct));
+
+        Assert.Equal(kind, error.Kind);
+        Assert.Equal(code, error.Code);
+        Assert.Equal("Refused", error.Message);
+        Assert.Equal(kind == ProtonApiErrorKind.SessionEnded, SyncFolders.IsSessionEnded(error));
+    }
+
     // ---- Account and sync folders ----
 
     [Fact]

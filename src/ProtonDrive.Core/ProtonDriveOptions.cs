@@ -2,8 +2,8 @@ namespace NSkyLabs.ProtonDrive.Core;
 
 /// <summary>
 /// Where an app that uses these libraries keeps its data, and how it identifies itself to Proton. The libraries read
-/// paths and identity only from here, never from <see cref="AppInfo"/>, so another app (a desktop app, tests) can
-/// keep its data elsewhere and run side by side with the command-line client.
+/// paths and identity only from here, so another app (a desktop app, tests) can keep its data elsewhere and run side
+/// by side with the command-line client.
 /// </summary>
 public sealed record ProtonDriveOptions
 {
@@ -21,6 +21,15 @@ public sealed record ProtonDriveOptions
 
     public required string UserAgent { get; init; }
 
+    /// <summary>
+    /// Receives one line per HTTP request to Proton (method, URL, status, duration), for debugging. Null, the
+    /// default, traces nothing. Request and response bodies are never traced.
+    /// </summary>
+    public Action<string>? HttpLog { get; init; }
+
+    /// <summary>Also sends each request's headers to <see cref="HttpLog"/>, with credentials and tokens redacted.</summary>
+    public bool HttpLogHeaders { get; init; }
+
     /// <summary>The sync state databases and per-pair locks.</summary>
     public string SyncStateDirectory => Path.Combine(StateDirectory, "sync");
 
@@ -28,14 +37,40 @@ public sealed record ProtonDriveOptions
     public string AttentionDirectory => Path.Combine(StateDirectory, "attention");
 
     /// <summary>
-    /// The command-line client's options for the current user: the XDG folders (<c>~/.config/protondrive</c>,
-    /// <c>~/.local/state/protondrive</c>) and its own app version.
+    /// Options for an app that keeps its data in the current user's usual folders, named <paramref name="folderName"/>:
+    /// <c>~/.config/{folderName}</c> and <c>$XDG_STATE_HOME/{folderName}</c> (by default
+    /// <c>~/.local/state/{folderName}</c>) on Linux. With <c>protondrive</c>, the app shares the command-line client's
+    /// login and synced folders.
     /// </summary>
-    public static ProtonDriveOptions ForThisUser() => new()
+    public static ProtonDriveOptions ForUser(string folderName, string appVersion, string userAgent)
     {
-        ConfigDirectory = AppInfo.ConfigDirectory,
-        StateDirectory = AppInfo.StateDirectory,
-        AppVersion = AppInfo.ProtonAppVersion,
-        UserAgent = AppInfo.UserAgent,
-    };
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
+        return new()
+        {
+            ConfigDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                folderName),
+            StateDirectory = GetStateDirectory(folderName),
+            AppVersion = appVersion,
+            UserAgent = userAgent,
+        };
+    }
+
+    private static string GetStateDirectory(string folderName)
+    {
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
+        {
+            var xdgState = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+            var root = !string.IsNullOrEmpty(xdgState) && Path.IsPathRooted(xdgState)
+                ? xdgState
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+
+            return Path.Combine(root, folderName);
+        }
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+            folderName,
+            "state");
+    }
 }

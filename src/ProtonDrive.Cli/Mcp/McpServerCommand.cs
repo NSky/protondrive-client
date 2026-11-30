@@ -220,9 +220,10 @@ internal static class McpServerCommand
     internal static string DescribeError(Exception ex) => ex switch
     {
         McpPathException or RemotePathNotFoundException or UploadTargetException or DownloadTargetException => ex.Message,
-        Proton.Sdk.Api.ProtonApiException api when api.Code == 10013 =>
+        Proton.Sdk.Api.ProtonApiException api => DescribeError(ApiErrors.From(api)),
+        ProtonDriveApiException { Kind: ProtonApiErrorKind.SessionEnded } =>
             $"The Proton session has expired. Run '{AppInfo.CommandName} login' in a terminal, then restart this server.",
-        Proton.Sdk.Api.ProtonApiException api => $"Proton API error {api.Code}: {api.Message?.TrimEnd('.')}.",
+        ProtonDriveApiException api => $"Proton API error {api.Code}: {api.Message.TrimEnd('.')}.",
         NotLoggedInException => $"Not logged in. Run '{AppInfo.CommandName} login' in a terminal, then restart this server.",
         { InnerException: { } inner } when ex is HttpRequestException or InvalidOperationException => $"Error: {ex.Message} ({inner.Message})",
         _ => $"Error: {ex.Message}",

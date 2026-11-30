@@ -50,7 +50,7 @@ fixed in version 0.2.10; see [Hardening notes](#hardening-notes).
   if anything already exists at that path, so a planted symbolic link cannot redirect the write. The temporary file
   is then renamed over the old one, so a crash never leaves a half-written session
   (`src/ProtonDrive.Core/Auth/SessionStore.cs`, `WriteAtomically`). New configuration and state folders are created
-  with mode `0700` (`src/ProtonDrive.Core/AppInfo.cs`, `PrivateDirectory`).
+  with mode `0700` (`src/ProtonDrive.Core/PrivateDirectory.cs`).
 - **Optional encryption at rest.** `protondrive session encrypt` encrypts the session with `systemd-creds`, bound
   to this computer and your user, and to the TPM when there is one. The session goes to `systemd-creds` on standard
   input and comes back on standard output. It is never on a command line or in a temporary file. Encryption is
@@ -74,7 +74,8 @@ fixed in version 0.2.10; see [Hardening notes](#hardening-notes).
   app, as [Application identification](README.md#application-identification) describes.
 - **Debug output is opt-in.** `PROTONDRIVE_DEBUG_HTTP=1` prints one line per request (method, URL, status). `=2`
   also prints request headers, with `Authorization`, `x-pm-uid`, `Cookie` and any header whose name contains
-  "token" replaced by `<redacted>` (`src/ProtonDrive.Core/Diagnostics/HttpTrace.cs`). Request and response bodies are never printed. Without the
+  "token" replaced by `<redacted>` (`src/ProtonDrive.Core/Diagnostics/HttpTrace.cs`, sent to stderr by
+  `src/ProtonDrive.Cli/AppInfo.cs`). Request and response bodies are never printed. Without the
   variable, nothing is printed.
 
 ## Your files
