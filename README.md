@@ -347,8 +347,10 @@ Version ID:        …
   folder tree, as long as none of the files are already there.
 - If an item appears on the server after the check, the server rejects it and it is reported as failed.
   It is still not overwritten.
-- Symbolic links are skipped. Modification times are preserved. Up to 4 files upload in parallel, with the
-  same progress display and retries as `download`.
+- Symbolic links are skipped, never followed. Named pipes (FIFOs), sockets and devices are skipped too, and each
+  file is checked again just before it is read, so `upload` never hangs on one.
+- Modification times are preserved. Up to 4 files upload in parallel, with the same progress display and retries
+  as `download`.
 - Exit code 1 if there were conflicts or any file failed, 130 if cancelled with Ctrl+C.
 
 `mkdir`, like `mkdir`:
@@ -588,7 +590,7 @@ service runs is safe. If the Proton session ends, the watch service exits with c
 When a new version is installed, the watch service restarts on it once no pass is running (if the restart cannot be
 requested, it exits with code 75, which the unit treats as a clean exit, and systemd starts it again).
 
-**Not synced:** symbolic links, special files, names that are not valid on this system, Proton Docs and Sheets
+**Not synced:** symbolic links, special files (named pipes, sockets, devices: left alone on both sides), names that are not valid on this system, Proton Docs and Sheets
 (they have no file content), and editor lock and swap files (`.~lock.*#`, `~$*`, `.*.swp`), `.DS_Store`,
 `Thumbs.db`, `desktop.ini`. A folder that cannot be read is left unchanged on both sides.
 

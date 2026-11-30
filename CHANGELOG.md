@@ -26,6 +26,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Fixed
 
+- **`upload` and sync no longer hang on a named pipe (FIFO), socket or device.** .NET shows these as ordinary
+  files, so they were treated as files to upload, and reading a FIFO blocks forever: `upload` would hang, and
+  `sync --watch` would stop syncing. Now the kernel is asked for the real file type. `upload` skips them (and refuses
+  one given as the path to upload), the sync leaves them alone on both sides, and both check again just before
+  reading a file.
 - **`delete` no longer counts an item as done when Proton Drive gives no answer for it.** Such an item is now
   reported as failed, and with `--permanent` it is not deleted from the trash.
 

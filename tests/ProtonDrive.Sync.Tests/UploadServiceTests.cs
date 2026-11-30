@@ -1,10 +1,12 @@
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
+using System.Runtime.Versioning;
 using Proton.Drive.Sdk.Nodes;
 
 namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
+[SupportedOSPlatform("linux")]
 [Collection(ConsoleCollection.Name)]
 public sealed class UploadServiceTests : IDisposable
 {

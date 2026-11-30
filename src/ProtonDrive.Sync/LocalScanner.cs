@@ -1,4 +1,5 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
+using NSkyLabs.ProtonDrive.Core.IO;
 
 namespace NSkyLabs.ProtonDrive.Sync;
 
@@ -76,7 +77,16 @@ internal static class LocalScanner
                         pending.Push((directory, path));
                         break;
 
-                    case FileInfo file when (file.Attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) == 0:
+                    // .NET shows FIFOs, sockets and devices as files, so the kernel is asked: reading one could block
+                    // forever. Excluded paths are left alone on both sides.
+                    case FileInfo file when LocalFileType.Get(file.FullName) is var kind && kind != LocalFileKind.Regular:
+                        excluded.Add(path);
+                        warnings.Add(kind == LocalFileKind.Missing
+                            ? $"Skipping {path}: it disappeared during the scan"
+                            : $"Skipping {path}: {LocalFileType.Describe(kind)}, not a regular file");
+                        break;
+
+                    case FileInfo file:
                         items[path] = new LocalItem(path, IsFolder: false, file.Length, file.LastWriteTimeUtc.Ticks);
                         break;
 

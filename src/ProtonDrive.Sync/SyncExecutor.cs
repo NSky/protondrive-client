@@ -465,6 +465,8 @@ internal sealed class SyncExecutor
             throw new ChangedDuringSyncException($"{action.Path} no longer exists locally");
         }
 
+        ThrowIfNotRegularFile(action.Path, fullPath);
+
         var size = file.Length;
         var modified = file.LastWriteTimeUtc;
         var mediaType = MediaTypes.FromFileName(name);
@@ -655,8 +657,24 @@ internal sealed class SyncExecutor
         }
     }
 
+    /// <summary>
+    /// Refuses to read anything but a regular file: the scan only lists those, but the file could have been replaced by
+    /// a FIFO or device since, and reading one can block forever.
+    /// </summary>
+    private static void ThrowIfNotRegularFile(string path, string fullPath)
+    {
+        var kind = LocalFileType.Get(fullPath);
+        if (kind != LocalFileKind.Regular)
+        {
+            throw new ChangedDuringSyncException(kind == LocalFileKind.Missing
+                ? $"{path} no longer exists locally"
+                : $"{path} is now {LocalFileType.Describe(kind)}, not a regular file");
+        }
+    }
+
     private static async Task<string> ComputeSha1Async(string path, CancellationToken cancellationToken)
     {
+        ThrowIfNotRegularFile(path, path);
         await using var stream = File.OpenRead(path);
         var hash = await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
         return Convert.ToHexStringLower(hash);

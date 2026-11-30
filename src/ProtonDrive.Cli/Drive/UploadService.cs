@@ -1,4 +1,5 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
+using NSkyLabs.ProtonDrive.Core.IO;
 using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Sdk;
@@ -117,8 +118,9 @@ internal sealed record UploadResult(int FoldersCreated, IReadOnlyList<(FileToUpl
 /// the same name as a local folder are reused, so new files can be added to them; a remote file where a local folder
 /// would go (or the other way round) is a conflict.</para>
 /// <para>If a name appears on the server after the check, the SDK refuses to create it: a folder stops the upload
-/// before any file is sent, and a file fails on its own. Symbolic links and special files are skipped, never
-/// followed.</para>
+/// before any file is sent, and a file fails on its own. Symbolic links are skipped, never followed. Named pipes,
+/// sockets and devices are skipped too (see <see cref="LocalFileType"/>), and each file is checked again just
+/// before it is read.</para>
 /// </remarks>
 internal sealed class UploadService(IUploadDrive drive)
 {
@@ -153,12 +155,13 @@ internal sealed class UploadService(IUploadDrive drive)
             return fullPath;
         }
 
-        if (File.Exists(fullPath))
+        var kind = LocalFileType.Get(fullPath);
+        return kind switch
         {
-            return fullPath;
-        }
-
-        throw new UploadTargetException($"{fullPath} does not exist.");
+            LocalFileKind.Regular => fullPath,
+            LocalFileKind.Missing => throw new UploadTargetException($"{fullPath} does not exist."),
+            _ => throw new UploadTargetException($"{fullPath} is {LocalFileType.Describe(kind)}, not a regular file or folder."),
+        };
     }
 
     /// <summary>
@@ -200,6 +203,11 @@ internal sealed class UploadService(IUploadDrive drive)
 
                 switch (entry)
                 {
+                    case FileInfo file when LocalFileType.Get(file.FullName) is var kind && kind != LocalFileKind.Regular:
+                        // .NET shows FIFOs, sockets and devices as files; reading one could block forever.
+                        plan.Skipped.Add($"{entry.FullName} ({LocalFileType.Describe(kind)}, not a regular file)");
+                        break;
+
                     case FileInfo file:
                         if (existing is not null)
                         {
@@ -311,6 +319,15 @@ internal sealed class UploadService(IUploadDrive drive)
     private async Task UploadFileAsync(FileToUpload item, object? token, IUploadObserver observer, CancellationToken cancellationToken)
     {
         var parentUid = item.Parent.Uid ?? throw new InvalidOperationException($"Parent of {item.RemoteDisplayPath} was not created.");
+
+        // Checked again just before reading: the file could have been replaced by a FIFO or device since the plan.
+        var kind = LocalFileType.Get(item.File.FullName);
+        if (kind != LocalFileKind.Regular)
+        {
+            throw new IOException(kind == LocalFileKind.Missing
+                ? "it no longer exists locally"
+                : $"it is now {LocalFileType.Describe(kind)}, not a regular file; not uploaded");
+        }
 
         item.File.Refresh();
         await drive.UploadFileAsync(
