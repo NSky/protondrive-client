@@ -14,7 +14,7 @@ namespace NSkyLabs.ProtonDrive.Sync.Tests;
 /// through become the ancestors, trashed items are invisible), and moves, trashing and deletions change the tree.
 /// Results come back in reverse order, so callers must match them by node, not by position.
 /// </summary>
-internal sealed class FakeDrive : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive, IMkdirDrive
+internal sealed class FakeDrive : IDriveBackend
 {
     private readonly Dictionary<NodeUid, Node> _nodes = [];
     private readonly Dictionary<NodeUid, byte[]> _contents = [];

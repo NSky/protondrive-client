@@ -6,4 +6,4 @@ namespace NSkyLabs.ProtonDrive.Core.Files;
 /// </summary>
 /// <param name="LocalPath">The local folder, for messages.</param>
 /// <param name="RemoteRootUid">The node UID of the synced folder on Proton Drive.</param>
-internal sealed record SyncedFolder(string LocalPath, string RemoteRootUid);
+public sealed record SyncedFolder(string LocalPath, string RemoteRootUid);

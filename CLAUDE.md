@@ -40,7 +40,14 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
   notifications, systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools run the file commands
   with their output captured; stdout carries the protocol, so nothing else may write to it).
 
-Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
+Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`. The public API, for other apps
+(a desktop app), is small and in namespace `NSkyLabs.ProtonDrive`: `ProtonDriveAccount` (login, resume, logout),
+`ProtonDriveSession`, `DriveFiles` (list, read text, create folders, move, rename, trash, delete, upload, download)
+in Core (`Core/Api/`), and `SyncFolders` (list, run one pass) in Sync (`Sync/Api/`), plus the SDK-free result,
+problem and option types they use. Public signatures never use Proton SDK types: the API has its own (`DriveItem`,
+`TransferOutcome`, `SyncRunResult`, ...). `PublicApiTests` pins the list of public types and fails on an SDK type in
+a public signature; make a type public on purpose, and add it there. `DriveFiles` runs on `IDriveBackend`, so
+`PublicApiBehaviourTests` covers it on `FakeDrive`. Both libraries ship XML docs.
 
 The file commands run on services that print nothing: `MoveService`, `DeleteService`, `UploadService`,
 `DownloadService` and `MkdirService` (`Core/Files/`), so other apps can use them too. The first four plan first,

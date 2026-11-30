@@ -5,7 +5,7 @@ using Proton.Drive.Sdk.Nodes;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
-internal enum TextReadOutcome
+public enum TextReadOutcome
 {
     /// <summary>The file is UTF-8 text: see <see cref="TextReadResult.Text"/>.</summary>
     Text,
@@ -24,7 +24,7 @@ internal enum TextReadOutcome
     Binary,
 }
 
-internal sealed record TextReadResult(TextReadOutcome Outcome)
+public sealed record TextReadResult(TextReadOutcome Outcome)
 {
     public bool Ok => Outcome == TextReadOutcome.Text;
 
@@ -40,10 +40,14 @@ internal static class TextFileReader
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    public static async Task<TextReadResult> ReadAsync(AuthenticatedContext context, string remotePath, long maxBytes, CancellationToken cancellationToken)
+    public static Task<TextReadResult> ReadAsync(AuthenticatedContext context, string remotePath, long maxBytes, CancellationToken cancellationToken)
     {
-        var browser = DriveBrowser.Create(context);
-        var node = await browser.ResolveAsync(RemotePath.Parse(remotePath), cancellationToken).ConfigureAwait(false);
+        return ReadAsync(new SdkDrive(DriveBrowser.Create(context)), remotePath, maxBytes, cancellationToken);
+    }
+
+    internal static async Task<TextReadResult> ReadAsync(IDownloadDrive drive, string remotePath, long maxBytes, CancellationToken cancellationToken)
+    {
+        var node = await drive.ResolveAsync(RemotePath.Parse(remotePath), [], cancellationToken).ConfigureAwait(false);
 
         if (node is not FileNode file)
         {
@@ -64,12 +68,7 @@ internal static class TextFileReader
         using var buffer = new LimitedMemoryStream(maxBytes);
         try
         {
-            using var downloader = await browser.Client.GetFileDownloaderAsync(file.ActiveRevision.Uid, cancellationToken).ConfigureAwait(false);
-            var controller = downloader.DownloadToStream(buffer, (_, _) => { }, cancellationToken);
-            await using (controller.ConfigureAwait(false))
-            {
-                await controller.Completion.ConfigureAwait(false);
-            }
+            await drive.DownloadFileAsync(new DownloadFileRequest(file, buffer, _ => { }, (_, _) => { }), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (buffer.LimitExceeded && ex is not OperationCanceledException)
         {

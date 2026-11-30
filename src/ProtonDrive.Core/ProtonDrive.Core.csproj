@@ -2,6 +2,10 @@
 
   <!-- Session, authentication and Drive helpers shared by the command-line app and the sync engine. -->
   <PropertyGroup>
+    <!-- The XML docs ship with the library for other apps' editors. Not every public member has a comment yet (CS1591),
+         and records document only the parameters that need it (CS1573); broken references still warn. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <RootNamespace>NSkyLabs.ProtonDrive.Core</RootNamespace>
     <AssemblyName>NSkyLabs.ProtonDrive.Core</AssemblyName>
   </PropertyGroup>

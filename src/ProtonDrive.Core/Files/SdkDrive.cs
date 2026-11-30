@@ -9,7 +9,10 @@ namespace NSkyLabs.ProtonDrive.Core.Files;
 /// The services' view of Proton Drive (<see cref="IMoveDrive"/>, <see cref="IDeleteDrive"/>, <see cref="IUploadDrive"/>,
 /// <see cref="IDownloadDrive"/>, <see cref="IMkdirDrive"/>), backed by the SDK.
 /// </summary>
-internal sealed class SdkDrive(DriveBrowser browser) : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive, IMkdirDrive
+/// <summary>Everything the public API needs from Proton Drive: all the services' views in one.</summary>
+internal interface IDriveBackend : IMoveDrive, IDeleteDrive, IUploadDrive, IDownloadDrive, IMkdirDrive;
+
+internal sealed class SdkDrive(DriveBrowser browser) : IDriveBackend
 {
     private const int MaxAttemptsPerFile = 4;
 

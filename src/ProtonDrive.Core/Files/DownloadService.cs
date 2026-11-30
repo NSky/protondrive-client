@@ -7,7 +7,7 @@ using Proton.Sdk;
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>A download was refused before anything was written: <see cref="Refusal"/> says why, <see cref="Path"/> what.</summary>
-internal sealed class DownloadTargetException(DownloadRefusal refusal, string path, string message) : Exception(message)
+public sealed class DownloadTargetException(DownloadRefusal refusal, string path, string message) : Exception(message)
 {
     public DownloadRefusal Refusal { get; } = refusal;
 
@@ -85,7 +85,7 @@ internal sealed record DownloadResult(IReadOnlyList<DownloadFileResult> Files)
 
 /// <summary>
 /// Downloads a file, or a folder's contents, from Proton Drive into a local folder, without printing anything:
-/// <see cref="DownloadCommand"/> and the MCP server show the results.
+/// the CLI's <c>DownloadCommand</c> and the MCP server show the results.
 /// </summary>
 /// <remarks>
 /// <para>Nothing local is ever overwritten. A file goes into the folder (created if missing) and is refused if its

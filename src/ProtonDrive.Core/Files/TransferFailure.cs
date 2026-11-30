@@ -1,6 +1,6 @@
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
-internal enum TransferFailureKind
+public enum TransferFailureKind
 {
     /// <summary>Any other error (the network, the server, the disk); see the message.</summary>
     Failed,
@@ -19,10 +19,10 @@ internal enum TransferFailureKind
 }
 
 /// <summary>Why one file of an upload or download failed. The other files are not affected.</summary>
-internal sealed record TransferFailure(TransferFailureKind Kind, string Message);
+public sealed record TransferFailure(TransferFailureKind Kind, string Message);
 
 /// <summary>Why an upload was refused before anything was sent.</summary>
-internal enum UploadRefusal
+public enum UploadRefusal
 {
     LocalPathEmpty,
     FileSystemRoot,
@@ -39,7 +39,7 @@ internal enum UploadRefusal
 }
 
 /// <summary>Why a download was refused before anything was written.</summary>
-internal enum DownloadRefusal
+public enum DownloadRefusal
 {
     LocalFolderEmpty,
     FileSystemRoot,

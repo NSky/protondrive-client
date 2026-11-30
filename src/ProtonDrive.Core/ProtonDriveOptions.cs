@@ -5,7 +5,7 @@ namespace NSkyLabs.ProtonDrive.Core;
 /// paths and identity only from here, never from <see cref="AppInfo"/>, so another app (a desktop app, tests) can
 /// keep its data elsewhere and run side by side with the command-line client.
 /// </summary>
-internal sealed record ProtonDriveOptions
+public sealed record ProtonDriveOptions
 {
     /// <summary>Settings and the saved login: <c>session.json</c> (or <c>session.cred</c>), <c>sync.json</c> and their locks.</summary>
     public required string ConfigDirectory { get; init; }

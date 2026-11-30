@@ -19,7 +19,7 @@ internal interface IMkdirDrive
     Task<NodeUid> CreateFolderAsync(NodeUid parentUid, string name, DateTimeOffset? lastModificationTime, CancellationToken cancellationToken);
 }
 
-internal enum MkdirProblemKind
+public enum MkdirProblemKind
 {
     /// <summary>The root of My files was given: it always exists.</summary>
     Root,
@@ -38,7 +38,7 @@ internal enum MkdirProblemKind
 }
 
 /// <summary>Why a folder could not be created: the kind, and the path it is about (the folder or a parent).</summary>
-internal sealed record MkdirProblem(MkdirProblemKind Kind, string Path)
+public sealed record MkdirProblem(MkdirProblemKind Kind, string Path)
 {
     /// <summary>A neutral description; apps may word it their own way from <see cref="Kind"/> and <see cref="Path"/>.</summary>
     public string Message => Kind switch
@@ -60,7 +60,7 @@ internal sealed record MkdirResult(RemotePath Path, IReadOnlyList<string> Create
 }
 
 /// <summary>
-/// Creates folders on Proton Drive, like <c>mkdir</c>, without printing anything: <see cref="MkdirCommand"/> and the MCP
+/// Creates folders on Proton Drive, like <c>mkdir</c>, without printing anything: the CLI's <c>MkdirCommand</c> and the MCP
 /// server show the results.
 /// </summary>
 /// <remarks>

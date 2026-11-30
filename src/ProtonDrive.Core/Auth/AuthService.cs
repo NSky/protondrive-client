@@ -6,7 +6,7 @@ using Proton.Sdk.Api;
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>There is no saved login: the app should ask the user to log in.</summary>
-internal sealed class NotLoggedInException() : Exception("Not logged in.");
+public sealed class NotLoggedInException() : Exception("Not logged in.");
 
 /// <summary>
 /// A resumed, ready-to-use Proton session plus the account client bound to it.
@@ -23,7 +23,7 @@ internal sealed record AuthenticatedContext(
     TokenRefreshStatus TokenRefresh);
 
 /// <summary>Asks the user for what a login needs. Implemented by the front end (the console app).</summary>
-internal interface ILoginPrompter
+public interface ILoginPrompter
 {
     string ReadUsername();
 

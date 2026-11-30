@@ -30,35 +30,14 @@ internal static class RenameCommand
         return MoveCommand.RunAsync(context, [path.ToString(), NewPath(path, newName).ToString()], MoveMode.Rename, cancellationToken);
     }
 
-    /// <summary>Why <paramref name="name"/> cannot be a new name, or null when it can.</summary>
-    internal static string? CheckName(string name)
+    /// <summary>Why <paramref name="name"/> cannot be a new name, in the CLI's words; null when it can.</summary>
+    internal static string? CheckName(string name) => RenameRules.Check(name) switch
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return "The new name is empty.";
-        }
-
-        if (name.Contains('/'))
-        {
-            return $"The new name cannot contain '/'. To move an item to another folder, use '{AppInfo.CommandName} move'.";
-        }
-
-        if (name is "." or "..")
-        {
-            return $"'{name}' cannot be used as a name.";
-        }
-
-        if (name.Any(char.IsControl))
-        {
-            return "The new name cannot contain control characters (such as a line break or tab).";
-        }
-
-        return null;
-    }
+        null => null,
+        NameProblem.ContainsSlash => $"The new name cannot contain '/'. To move an item to another folder, use '{AppInfo.CommandName} move'.",
+        var problem => RenameRules.Describe(problem.Value, name),
+    };
 
     /// <summary>The path of <paramref name="path"/> after renaming it to <paramref name="newName"/>.</summary>
-    internal static RemotePath NewPath(RemotePath path, string newName)
-    {
-        return RemotePath.Parse(string.Join('/', path.Segments.Take(path.Segments.Count - 1).Append(newName)));
-    }
+    internal static RemotePath NewPath(RemotePath path, string newName) => RenameRules.NewPath(path, newName);
 }

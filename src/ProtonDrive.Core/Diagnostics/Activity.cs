@@ -26,7 +26,7 @@ namespace NSkyLabs.ProtonDrive.Core.Diagnostics;
 /// foreach (var entry in entries) { step.Increment(); }
 /// </code>
 /// </example>
-internal static class Activity
+public static class Activity
 {
     private static readonly AsyncLocal<ActivityTracker?> s_tracker = new();
 
@@ -68,7 +68,7 @@ internal static class Activity
 }
 
 /// <summary>The steps of one operation (see <see cref="Activity"/>). Thread-safe: parallel work inside it shares it.</summary>
-internal sealed class ActivityTracker
+public sealed class ActivityTracker
 {
     private ActivityStep? _current;
 
@@ -89,7 +89,7 @@ internal sealed class ActivityTracker
 }
 
 /// <summary>One step of an operation (see <see cref="Activity"/>). Thread-safe.</summary>
-internal sealed class ActivityStep : IDisposable
+public sealed class ActivityStep : IDisposable
 {
     private readonly long _startedAt = Stopwatch.GetTimestamp();
     private long _count;

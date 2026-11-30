@@ -31,7 +31,7 @@ internal sealed record MoveMode(string Verb, string Past, string Progressive, bo
     public string PastCapitalized => char.ToUpperInvariant(Past[0]) + Past[1..];
 }
 
-internal enum MoveProblemKind
+public enum MoveProblemKind
 {
     /// <summary>The request itself cannot be done (moving the root of My files). Exit code 2.</summary>
     Usage,
@@ -56,9 +56,12 @@ internal enum MoveProblemKind
 
     /// <summary>Several sources would get the same target path.</summary>
     SameTarget,
+
+    /// <summary>A rename's new name cannot be used (see <see cref="NameProblem"/>).</summary>
+    InvalidName,
 }
 
-internal sealed record MoveProblem(MoveProblemKind Kind, string Message);
+public sealed record MoveProblem(MoveProblemKind Kind, string Message);
 
 /// <summary>One item to move: where it is, and the name it gets in the target folder.</summary>
 internal sealed record MovePlanItem(RemotePath Source, Node Node, string Name, string TargetName, string Target, IReadOnlySet<string> AncestorUids);
@@ -87,8 +90,8 @@ internal sealed record MoveItemResult(MovePlanItem Item, string? Error)
 }
 
 /// <summary>
-/// Moves or renames files and folders on Proton Drive, like <c>mv</c>, without printing anything: <see cref="MoveCommand"/>,
-/// <see cref="RenameCommand"/> and the MCP server show the results.
+/// Moves or renames files and folders on Proton Drive, like <c>mv</c>, without printing anything: the CLI's <c>MoveCommand</c>,
+/// the CLI's <c>RenameCommand</c> and the MCP server show the results.
 /// </summary>
 /// <remarks>
 /// <para>If the destination is an existing folder (and the mode allows it), the sources are moved into it and keep their

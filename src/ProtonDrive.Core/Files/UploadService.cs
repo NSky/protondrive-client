@@ -8,7 +8,7 @@ using Proton.Sdk;
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
 /// <summary>An upload was refused before anything was sent: <see cref="Refusal"/> says why, <see cref="Path"/> what.</summary>
-internal sealed class UploadTargetException(UploadRefusal refusal, string path, string message) : Exception(message)
+public sealed class UploadTargetException(UploadRefusal refusal, string path, string message) : Exception(message)
 {
     public UploadRefusal Refusal { get; } = refusal;
 
@@ -123,7 +123,7 @@ internal sealed record UploadResult(int FoldersCreated, IReadOnlyList<UploadFile
 
 /// <summary>
 /// Uploads a local file, or a local folder with everything in it, into an existing remote folder, without printing
-/// anything: <see cref="UploadCommand"/> and the MCP server show the results.
+/// anything: the CLI's <c>UploadCommand</c> and the MCP server show the results.
 /// </summary>
 /// <remarks>
 /// <para>Nothing on the server is ever overwritten. <see cref="PlanAsync"/> checks every name against the server

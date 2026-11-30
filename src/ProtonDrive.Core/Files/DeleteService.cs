@@ -16,7 +16,7 @@ internal interface IDeleteDrive
     IAsyncEnumerable<NodeActionResult> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken);
 }
 
-internal enum DeleteProblemKind
+public enum DeleteProblemKind
 {
     /// <summary>The request itself is wrong (the root of My files, a path inside another one given). Exit code 2.</summary>
     Usage,
@@ -28,7 +28,7 @@ internal enum DeleteProblemKind
     NotFound,
 }
 
-internal sealed record DeleteProblem(DeleteProblemKind Kind, string Message);
+public sealed record DeleteProblem(DeleteProblemKind Kind, string Message);
 
 internal sealed record DeletePlanItem(RemotePath Path, Node Node, IReadOnlySet<string> AncestorUids)
 {
@@ -42,7 +42,7 @@ internal sealed record DeletePlan(bool Permanent, IReadOnlyList<DeletePlanItem> 
 }
 
 /// <summary>The step a deletion failed at: moving to the trash, or (with <c>--permanent</c>) deleting from it.</summary>
-internal enum DeleteStep
+public enum DeleteStep
 {
     Trash,
     Delete,
@@ -55,7 +55,7 @@ internal sealed record DeleteItemResult(DeletePlanItem Item, DeleteStep? FailedA
 
 /// <summary>
 /// Moves files and folders on Proton Drive to the trash, or deletes them permanently, without printing anything:
-/// <see cref="DeleteCommand"/> and the MCP server show the results and ask for confirmation.
+/// the CLI's <c>DeleteCommand</c> and the MCP server show the results and ask for confirmation.
 /// </summary>
 /// <remarks>
 /// <para><see cref="PlanAsync"/> resolves every path before anything changes: if one is missing, is the root, is inside

@@ -6,8 +6,18 @@ using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Core.Drive;
 
-internal sealed class RemotePathNotFoundException(RemotePath path, string reason)
-    : Exception($"{path}: {reason}");
+/// <summary>A path on Proton Drive does not exist, or goes through a file.</summary>
+public sealed class RemotePathNotFoundException : Exception
+{
+    internal RemotePathNotFoundException(RemotePath path, string reason)
+        : base($"{path}: {reason}")
+    {
+        Path = path.ToString();
+    }
+
+    /// <summary>The path that was looked up.</summary>
+    public string Path { get; }
+}
 
 /// <summary>
 /// Read-only navigation of the "My files" tree by path.
