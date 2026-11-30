@@ -38,19 +38,16 @@ Proton's own [Proton Drive CLI](https://proton.me/support/drive-cli) (June 2026)
 as its [announcement](https://proton.me/blog/proton-drive-cli) says it does not include a full
 synchronization engine. protondrive brings that sync to the Linux terminal.
 
-| | Proton Drive CLI | protondrive |
+| | Proton Drive CLI (official) | protondrive |
 | --- | :---: | :---: |
-| File commands: list, upload, download, create folders, move, rename, trash | ✅ | ✅ |
-| **Two-way folder sync**, once or continuously (`sync`, `sync --watch`) | ❌ | ✅ |
-| **Background sync** for each user, also after logging out (systemd service) | ❌ | ✅ |
-| **AI assistants** (`mcp`: an MCP server, over stdio only) | ❌ | ✅ |
-| Sign in on a computer with a desktop | ✅ | ✅ |
-| Sign in on a server without a desktop, over SSH | ✅ | ✅ |
-| **Saved login encrypted** ([`session encrypt`](#where-data-is-stored): bound to this computer and user, and to the TPM when there is one) | ✅ | ✅ |
-| Linux packages (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
-| Sharing and public links | ✅ | ❌ |
-| Windows and macOS | ✅ | ❌ |
-| Made and supported by Proton | ✅ | ❌ |
+| **Basic file operations** | ✅ | ✅ |
+| **Two-way folder sync** | ❌ | ✅ |
+| **Background sync** | ❌ | ✅ |
+| **AI assistants** (MCP server) | ❌ | ✅ |
+| **Saved login encrypted** | ✅ | ✅ |
+| **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
+| **Windows and macOS** | ✅ | ❌ |
+| **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install
 
