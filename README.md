@@ -33,6 +33,30 @@ folders.
   instead of walking the whole remote folder tree each time. That keeps it fast, and light on the API, with
   large folders. See [Finding changes](#sync).
 
+## Compared with Proton's official CLI
+
+Since June 2026, Proton has its own [Proton Drive CLI](https://proton.me/support/drive-cli) (`proton-drive`). If
+it does what you need, prefer it: it is Proton's, and Proton supports it. This client is for what it does not
+do, mainly two-way folder sync on Linux. As Proton's
+[announcement](https://proton.me/blog/proton-drive-cli) puts it, only Proton's apps "include a full synchronization
+engine". Details of the official CLI are from Proton's pages as of November 2026; it is at version 0.x and changing.
+
+| | Proton Drive CLI (official) | protondrive (this project) |
+| --- | --- | --- |
+| Made by | Proton AG, supported by Proton | An independent developer, not affiliated with Proton |
+| Built on | Proton Drive SDK (TypeScript, packaged with Bun) | Proton Drive SDK (C#, .NET) |
+| Platforms | Windows, macOS, Linux | Linux only (x86-64, ARM64) |
+| Install | One executable from [proton.me](https://proton.me/drive/download) | `.deb`, `.rpm`, AUR, or an archive (see [Install](#install)) |
+| Sign-in | In the browser, also from another device | In the terminal: password, 2FA code, mailbox password. No CAPTCHA yet |
+| Saved login | The system keychain (libsecret on Linux) | A file in `~/.config/protondrive`, optionally encrypted with `systemd-creds` |
+| Files | List, upload, download, trash | `ls`, `info`, `upload`, `download`, `mkdir`, `move`, `rename`, `delete` (to the trash or permanently) |
+| Uploading over an existing name | Chosen per upload (`--conflict-strategy`, such as `skip`) | Never: nothing is uploaded if any name is taken |
+| Sharing, invitations, public links | Yes | No |
+| Two-way folder sync | No: it runs only when you run a command | Yes: once, or continuously as a per-user systemd service |
+| Output for scripts | `--json` | Plain text and exit codes |
+| AI assistants (MCP) | Not offered | `protondrive mcp` (see [AI assistants (MCP)](#ai-assistants-mcp)) |
+| Business plans | Included in Proton for Business | No business-specific features |
+
 ## Status
 
 | Feature | State |
@@ -447,11 +471,11 @@ The server is called **Proton Drive** in the clients' settings.
 Claude Code, for all your projects (without `--scope user`, it is only available in the folder you run this in):
 
 ```bash
-claude mcp add --scope user protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
 ```
 
-Claude Code allows only letters, digits, `-` and `_` in server names, so there it is `protondrive`, like the command.
-Its tools show up as `mcp__protondrive__list_folder` and so on. Check it with `claude mcp get protondrive`; the server
+Claude Code allows only letters, digits, `-` and `_` in server names (no spaces), so there it is `ProtonDrive`.
+Its tools show up as `mcp__ProtonDrive__list_folder` and so on. Check it with `claude mcp get ProtonDrive`; the server
 is loaded when a session starts.
 
 Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
