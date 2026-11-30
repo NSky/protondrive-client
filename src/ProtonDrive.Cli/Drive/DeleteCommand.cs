@@ -1,25 +1,22 @@
-using NSkyLabs.ProtonDrive.Core.Diagnostics;
-using NSkyLabs.ProtonDrive.Core.Auth;
 using NSkyLabs.ProtonDrive.Cli.Terminal;
 using NSkyLabs.ProtonDrive.Sync;
-using Proton.Drive.Sdk.Nodes;
 
 namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
 /// <summary>
 /// <c>delete &lt;remote-path&gt;... [-r] [--permanent] [--yes]</c>: moves files and folders to the Proton Drive trash,
-/// or deletes them permanently.
+/// or deletes them permanently. The rules and checks are in <see cref="DeleteService"/>; this lists what will be
+/// deleted, asks for confirmation and prints the results.
 /// </summary>
 /// <remarks>
-/// Every path is resolved before anything is changed: if one is missing, or is a folder and --recursive was not
-/// given, nothing is deleted. Unless --yes is given,
-/// the items are listed and the user confirms on a terminal; without a terminal, --yes is required.
+/// Unless --yes is given, the items are listed and the user confirms on a terminal; without a terminal, --yes is
+/// required.
 /// </remarks>
 internal static class DeleteCommand
 {
     public static string Usage => $"Usage: {AppInfo.CommandName} delete <remote-path>... [-r|--recursive] [--permanent] [-y|--yes]";
 
-    public static async Task<int> RunAsync(
+    public static Task<int> RunAsync(
         AuthenticatedContext context,
         IReadOnlyList<string> pathArguments,
         bool recursive,
@@ -27,61 +24,76 @@ internal static class DeleteCommand
         bool assumeYes,
         CancellationToken cancellationToken)
     {
-        var paths = pathArguments.Select(RemotePath.Parse).DistinctBy(p => p.ToString(), StringComparer.Ordinal).ToList();
+        var service = new DeleteService(new SdkDrive(DriveBrowser.Create(context)));
+        var prompt = new DeletePrompt(
+            CanAsk: !Console.IsInputRedirected && !Console.IsErrorRedirected,
+            Ask: ConsolePrompt.ReadLine);
 
-        var root = paths.FirstOrDefault(p => p.IsRoot);
-        if (root is not null)
+        return RunAsync(service, pathArguments, recursive, permanent, assumeYes, prompt, LoadSyncPairs, cancellationToken);
+    }
+
+    /// <summary>How to ask for confirmation: whether there is a terminal to ask on, and the question asked there.</summary>
+    internal sealed record DeletePrompt(bool CanAsk, Func<string, string> Ask);
+
+    /// <summary>The command with its Proton Drive, prompt and sync settings given, so tests can run it on an in-memory tree.</summary>
+    internal static async Task<int> RunAsync(
+        DeleteService service,
+        IReadOnlyList<string> pathArguments,
+        bool recursive,
+        bool permanent,
+        bool assumeYes,
+        DeletePrompt prompt,
+        Func<IReadOnlyList<SyncPair>> syncPairs,
+        CancellationToken cancellationToken)
+    {
+        var paths = pathArguments.Select(RemotePath.Parse).ToList();
+
+        // Checked before anything is looked up: wrong paths, then whether there is anyone to ask.
+        if (DeleteService.CheckPaths(paths) is { } usage)
         {
-            Console.Error.WriteLine("Refusing to delete the root of My files.");
+            Console.Error.WriteLine(usage.Message);
             return 2;
         }
 
-        var nested = paths.FirstOrDefault(p => paths.Any(other => other != p && IsInside(p, other)));
-        if (nested is not null)
-        {
-            Console.Error.WriteLine($"{nested} is inside another path given; list only the outer one.");
-            return 2;
-        }
-
-        if (!assumeYes && (Console.IsInputRedirected || Console.IsErrorRedirected))
+        if (!assumeYes && !prompt.CanAsk)
         {
             Console.Error.WriteLine("Not asking for confirmation without a terminal: add --yes to delete.");
             return 2;
         }
 
-        var browser = DriveBrowser.Create(context);
-        var targets = new List<Target>();
-
-        foreach (var path in paths)
+        var plan = await service.PlanAsync(paths, recursive, permanent, cancellationToken).ConfigureAwait(false);
+        if (plan.Problems.Count > 0)
         {
-            var ancestors = new List<Node>();
-            var node = await browser.ResolveAsync(path, cancellationToken, ancestors).ConfigureAwait(false);
-            targets.Add(new Target(path, node, ancestors.Select(a => a.Uid.ToString()).ToHashSet(StringComparer.Ordinal)));
-        }
-
-        var folders = targets.Where(t => t.Node is FolderNode).ToList();
-        if (folders.Count > 0 && !recursive)
-        {
-            foreach (var folder in folders)
+            foreach (var problem in plan.Problems)
             {
-                Console.Error.WriteLine($"{folder.Path} is a folder.");
+                Console.Error.WriteLine(problem.Message);
             }
 
-            Console.Error.WriteLine("Nothing deleted. To delete folders with everything in them, add --recursive (-r).");
-            return 2;
+            if (plan.Problems.Any(p => p.Kind == DeleteProblemKind.FolderNeedsRecursive))
+            {
+                Console.Error.WriteLine("Nothing deleted. To delete folders with everything in them, add --recursive (-r).");
+                return 2;
+            }
+
+            if (plan.Problems.Any(p => p.Kind == DeleteProblemKind.Usage))
+            {
+                return 2;
+            }
+
+            Console.Error.WriteLine("Nothing deleted.");
+            return 1;
         }
 
-        var verb = permanent ? "Permanently delete" : "Move to the Proton Drive trash";
-        Console.Error.WriteLine($"{verb}:");
-        foreach (var target in targets)
+        Console.Error.WriteLine(permanent ? "Permanently delete:" : "Move to the Proton Drive trash:");
+        foreach (var item in plan.Items)
         {
-            var shown = TerminalOutput.Name(target.Path.ToString());
-            Console.Error.WriteLine(target.Node is FolderNode ? $"  {shown}/ (folder, with everything in it)" : $"  {shown}");
+            var shown = TerminalOutput.Name(item.Path.ToString());
+            Console.Error.WriteLine(item.IsFolder ? $"  {shown}/ (folder, with everything in it)" : $"  {shown}");
         }
 
-        foreach (var warning in GetSyncWarnings(targets))
+        foreach (var note in DeleteService.GetSyncNotes(plan, syncPairs()))
         {
-            Console.Error.WriteLine(warning);
+            Console.Error.WriteLine(note);
         }
 
         if (permanent)
@@ -91,7 +103,7 @@ internal static class DeleteCommand
 
         if (!assumeYes)
         {
-            var answer = ConsolePrompt.ReadLine(permanent ? "Delete permanently? [y/N] " : "Move to trash? [y/N] ");
+            var answer = prompt.Ask(permanent ? "Delete permanently? [y/N] " : "Move to trash? [y/N] ").Trim();
             if (!answer.Equals("y", StringComparison.OrdinalIgnoreCase) && !answer.Equals("yes", StringComparison.OrdinalIgnoreCase))
             {
                 Console.Error.WriteLine("Nothing deleted.");
@@ -99,93 +111,40 @@ internal static class DeleteCommand
             }
         }
 
-        var uids = targets.Select(t => t.Node.Uid).ToList();
-        var byUid = targets.ToDictionary(t => t.Node.Uid.ToString(), StringComparer.Ordinal);
+        var results = await service.ExecuteAsync(plan, cancellationToken).ConfigureAwait(false);
 
-        using var activity = Activity.Begin(permanent ? "Deleting on Proton Drive" : "Moving to the Proton Drive trash");
-        var trashFailures = await RunAsync(browser.Client.TrashNodesAsync(uids, cancellationToken), byUid, "move to trash").ConfigureAwait(false);
-
-        var failures = trashFailures;
-        if (permanent)
+        foreach (var failed in results.Where(r => !r.Done))
         {
-            var trashed = uids.Where(uid => !trashFailures.Contains(uid.ToString())).ToList();
-            if (trashed.Count > 0)
-            {
-                var deleteFailures = await RunAsync(browser.Client.DeleteNodesAsync(trashed, cancellationToken), byUid, "delete").ConfigureAwait(false);
-                failures = [.. trashFailures, .. deleteFailures];
-            }
+            var what = failed.FailedAt == DeleteStep.Delete ? "delete" : "move to trash";
+            Console.Error.WriteLine($"Could not {what} {failed.Item.Path}: {failed.Error}");
         }
 
-        foreach (var target in targets.Where(t => !failures.Contains(t.Node.Uid.ToString())))
+        foreach (var done in results.Where(r => r.Done))
         {
-            var shown = TerminalOutput.OutputName(target.Path.ToString());
+            var shown = TerminalOutput.OutputName(done.Item.Path.ToString());
             Console.WriteLine(permanent ? $"Deleted {shown}" : $"Moved {shown} to the trash");
         }
 
-        if (failures.Count > 0)
+        var failures = results.Count(r => !r.Done);
+        if (failures > 0)
         {
-            Console.Error.WriteLine($"{failures.Count} of {targets.Count} could not be deleted.");
+            Console.Error.WriteLine($"{failures} of {results.Count} could not be deleted.");
             return 1;
         }
 
         return 0;
     }
 
-    /// <summary>Runs a batch node operation and returns the UIDs that failed, reporting each failure.</summary>
-    private static async Task<HashSet<string>> RunAsync(
-        IAsyncEnumerable<NodeActionResult> results,
-        Dictionary<string, Target> byUid,
-        string what)
+    /// <summary>The synced folders, for the notes; none when the settings cannot be read (the deletion does not depend on them).</summary>
+    private static IReadOnlyList<SyncPair> LoadSyncPairs()
     {
-        var failed = new HashSet<string>(StringComparer.Ordinal);
-
-        await foreach (var result in results.ConfigureAwait(false))
-        {
-            if (result.Result.TryGetError(out var error))
-            {
-                var uid = result.NodeUid.ToString();
-                failed.Add(uid);
-                var name = byUid.TryGetValue(uid, out var target) ? target.Path.ToString() : uid;
-                Console.Error.WriteLine($"Could not {what} {name}: {error.Message}");
-            }
-        }
-
-        return failed;
-    }
-
-    /// <summary>Explains what deleting the targets means for the user's synced folders.</summary>
-    private static IEnumerable<string> GetSyncWarnings(List<Target> targets)
-    {
-        IReadOnlyList<SyncPair> pairs;
         try
         {
-            pairs = SyncPairStore.Load();
+            return SyncPairStore.Load();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
         {
-            yield break;
-        }
-
-        foreach (var pair in pairs)
-        {
-            foreach (var target in targets)
-            {
-                if (target.Node.Uid.ToString() == pair.RemoteRootUid)
-                {
-                    yield return $"Note: {target.Path} is synced with {pair.LocalPath}. Syncing that folder will stop until the "
-                        + "remote folder is restored or the pair is removed; local files are not touched.";
-                }
-                else if (target.AncestorUids.Contains(pair.RemoteRootUid))
-                {
-                    yield return $"Note: {target.Path} is inside a folder synced with {pair.LocalPath}. The next sync moves "
-                        + "the local copy to that folder's local trash (.protondrive/trash).";
-                }
-            }
+            return [];
         }
     }
-
-    private static bool IsInside(RemotePath path, RemotePath folder) =>
-        path.Segments.Count > folder.Segments.Count && folder.Segments.SequenceEqual(path.Segments.Take(folder.Segments.Count), StringComparer.Ordinal);
-
-    private sealed record Target(RemotePath Path, Node Node, HashSet<string> AncestorUids);
 }

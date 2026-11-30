@@ -17,10 +17,17 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Changed
 
+- **`delete` reports every missing path at once.** Like `move`, it lists all the paths that do not exist, then
+  `Nothing deleted.`, instead of stopping at the first one.
 - **`move` and `rename` report every missing source at once.** Before, the first missing path stopped the command
   with only that error; now all of them are listed, followed by `Nothing was moved.`, like the other problems that
   are checked before anything moves. The rules themselves are unchanged: nothing is overwritten, and nothing moves
   unless every item can.
+
+### Fixed
+
+- **`delete` no longer counts an item as done when Proton Drive gives no answer for it.** Such an item is now
+  reported as failed, and with `--permanent` it is not deleted from the trash.
 
 ## [0.2.13] - 2026-11-29
 

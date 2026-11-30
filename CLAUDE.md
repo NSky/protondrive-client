@@ -40,11 +40,12 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
 
 Types are mostly `internal`, opened to the CLI and tests with `InternalsVisibleTo`.
 
-File commands are moving to services that print nothing, one command at a time. `MoveService` (`Cli/Drive/`) is the
-first: `PlanAsync` checks every path and name and changes nothing, `ExecuteAsync` moves, and `GetSyncNotes` explains
-what the next sync does. It talks to Proton Drive through `IMoveDrive`, so tests run it on an in-memory tree
-(`MoveServiceTests`). `MoveCommand` and `RenameCommand` only print its results. The other commands still print
-directly.
+File commands are moving to services that print nothing, one command at a time: `MoveService` and `DeleteService`
+(`Cli/Drive/`) so far. Each has `PlanAsync`, which checks every path and changes nothing, `ExecuteAsync`, which
+refuses a plan with problems, and `GetSyncNotes`, which explains what the next sync does. They reach Proton Drive
+through small interfaces (`IMoveDrive`, `IDeleteDrive`), implemented by `SdkDrive` in the app and by `FakeDrive`, an
+in-memory tree, in the tests. The commands (`MoveCommand`, `RenameCommand`, `DeleteCommand`) only print, ask for
+confirmation and pick the exit code. `upload` and `download` still print directly.
 
 **One sync pass** (`SyncEngine.RunPassAsync`):
 

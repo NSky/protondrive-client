@@ -18,18 +18,6 @@ internal interface IMoveDrive
     IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken);
 }
 
-internal sealed class SdkMoveDrive(DriveBrowser browser) : IMoveDrive
-{
-    public Task<Node> ResolveAsync(RemotePath path, List<Node> ancestors, CancellationToken cancellationToken) =>
-        browser.ResolveAsync(path, cancellationToken, ancestors);
-
-    public IAsyncEnumerable<Node> ListChildrenAsync(FolderNode folder, CancellationToken cancellationToken) =>
-        browser.ListChildrenAsync(folder, cancellationToken);
-
-    public IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken) =>
-        browser.Client.MoveNodesAsync(items, targetFolderUid, cancellationToken);
-}
-
 /// <summary>The words used in messages, and whether the destination is always the new path.</summary>
 /// <param name="DestinationIsNewPath">
 /// True for <c>rename</c>: the destination is never a folder to move into, even when a folder of that name exists.

@@ -17,7 +17,7 @@ internal static class MoveCommand
 
     public static Task<int> RunAsync(AuthenticatedContext context, IReadOnlyList<string> arguments, MoveMode mode, CancellationToken cancellationToken)
     {
-        var service = new MoveService(new SdkMoveDrive(DriveBrowser.Create(context)));
+        var service = new MoveService(new SdkDrive(DriveBrowser.Create(context)));
         return RunAsync(service, arguments, mode, LoadSyncPairs, cancellationToken);
     }
 

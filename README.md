@@ -391,13 +391,17 @@ Version ID:        …
 - **Folders need `--recursive` (or `-r`)**, as with `rm -r`: without it, a folder is refused, so a mistyped path
   cannot remove a whole folder tree.
 - Every path is checked first: if any of them does not exist, or is a folder without `--recursive`, nothing is
-  deleted. The root of My files cannot be deleted.
+  deleted, and all of them are listed. The root of My files cannot be deleted, and a path inside another one given
+  is refused (list only the outer one).
+- `--permanent` moves the items to the trash first and then deletes them from there; an item that did not reach the
+  trash is never deleted for good.
 - The items are listed and you are asked to confirm. `--yes` (or `-y`) skips the question; without a terminal
   (scripts, pipes) `--yes` is required.
 - If an item is inside a synced folder, the next sync moves the local copy to that folder's local trash. If it is
   a synced folder itself, syncing that folder stops until it is restored or the pair is removed. Both cases are
   pointed out before you confirm.
-- Exit code 1 if any item could not be deleted or you answered no.
+- Exit code 1 if any item could not be deleted, a path does not exist, or you answered no; 2 for the root, nested
+  paths, a folder without `--recursive`, or no terminal without `--yes`.
 
 ## AI assistants (MCP)
 
@@ -434,18 +438,24 @@ computer keeps everything local.
 - The model is told to treat file names and contents as data, not instructions. A document can still contain text
   written to mislead it, so prefer `--root`, `--read-only` and `--no-content` where they fit.
 
-Claude Code:
+The server is called **Proton Drive** in the clients' settings.
+
+Claude Code, for all your projects (without `--scope user`, it is only available in the folder you run this in):
 
 ```bash
-claude mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+claude mcp add --scope user protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
 ```
+
+Claude Code allows only letters, digits, `-` and `_` in server names, so there it is `protondrive`, like the command.
+Its tools show up as `mcp__protondrive__list_folder` and so on. Check it with `claude mcp get protondrive`; the server
+is loaded when a session starts.
 
 Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
 
 ```json
 {
   "mcpServers": {
-    "protondrive": {
+    "Proton Drive": {
       "command": "protondrive",
       "args": ["mcp", "--root", "/Shared with AI", "--local-dir", "/home/you/ProtonDrive-AI"]
     }

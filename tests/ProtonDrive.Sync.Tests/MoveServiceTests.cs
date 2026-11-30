@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using NSkyLabs.ProtonDrive.Cli.Drive;
 using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Core.Drive;
@@ -11,7 +10,7 @@ namespace NSkyLabs.ProtonDrive.Sync.Tests;
 
 public sealed class MoveServiceTests
 {
-    private readonly FakeMoveDrive _drive = new();
+    private readonly FakeDrive _drive = new();
 
     public MoveServiceTests()
     {
@@ -427,142 +426,4 @@ public sealed class MoveServiceTests
         RemotePath = remotePath,
         RemoteRootUid = _drive.Uid(remotePath).ToString(),
     };
-
-    /// <summary>
-    /// "My files" in memory, resolving paths like <see cref="DriveBrowser"/> (folders walked through become the
-    /// ancestors, trashed items are invisible) and applying moves to itself.
-    /// </summary>
-    private sealed class FakeMoveDrive : IMoveDrive
-    {
-        private readonly Dictionary<NodeUid, Node> _nodes = [];
-        private int _next;
-
-        public FakeMoveDrive()
-        {
-            RootUid = NewUid();
-            _nodes[RootUid] = new FolderNode { Uid = RootUid, ParentUid = null, Name = "root", CreationTime = DateTime.UtcNow, NameAuthor = default(Author), KeyAuthor = default(Author), OwnedBy = new OwnedBy(), IsShared = false, IsSharedByUrl = false, DirectRole = MemberRole.Inherited, Errors = [] };
-        }
-
-        public NodeUid RootUid { get; }
-
-        public List<(List<NodeMoveItem> Items, NodeUid Target)> Calls { get; } = [];
-
-        public HashSet<NodeUid> FailUids { get; } = [];
-
-        public HashSet<NodeUid> SkipResultUids { get; } = [];
-
-        /// <summary>This node is found by name, but the copy returned from a lookup has an undecryptable name.</summary>
-        public NodeUid? UndecryptableOnResolve { get; set; }
-
-        public Node Folder(string path) => Add(path, isFolder: true, trashed: false, decryptable: true);
-
-        public Node File(string path, bool trashed = false, bool decryptable = true) => Add(path, isFolder: false, trashed, decryptable);
-
-        public NodeUid Uid(string path) => Find(P(path)) ?? throw new InvalidOperationException($"{path} is not in the fake drive.");
-
-        public bool Exists(string path) => Find(P(path)) is not null;
-
-        public Task<Node> ResolveAsync(RemotePath path, List<Node> ancestors, CancellationToken cancellationToken)
-        {
-            var current = _nodes[RootUid];
-            foreach (var segment in path.Segments)
-            {
-                ancestors.Add(current);
-                if (current is not FolderNode)
-                {
-                    throw new RemotePathNotFoundException(path, $"'{current.Name.GetValueOrDefault()}' is not a folder");
-                }
-
-                current = Children(current.Uid).FirstOrDefault(c => c.Name.TryGetValue(out var name) && name == segment)
-                    ?? throw new RemotePathNotFoundException(path, $"'{segment}' not found");
-            }
-
-            if (current.Uid == UndecryptableOnResolve)
-            {
-                current = current with { Name = new ProtonDriveError("bad key") };
-            }
-
-            return Task.FromResult(current);
-        }
-
-        public async IAsyncEnumerable<Node> ListChildrenAsync(FolderNode folder, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            foreach (var child in Children(folder.Uid))
-            {
-                await Task.Yield();
-                yield return child;
-            }
-        }
-
-        public async IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(
-            IEnumerable<NodeMoveItem> items,
-            NodeUid targetFolderUid,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            var list = items.ToList();
-            Calls.Add((list, targetFolderUid));
-
-            // Results in reverse order: callers must match them by node, not by position.
-            foreach (var item in Enumerable.Reverse(list))
-            {
-                await Task.Yield();
-                if (SkipResultUids.Contains(item.NodeUid))
-                {
-                    continue;
-                }
-
-                if (FailUids.Contains(item.NodeUid))
-                {
-                    yield return new NodeMoveResult(item.NodeUid, new Exception("server said no"));
-                    continue;
-                }
-
-                _nodes[item.NodeUid] = _nodes[item.NodeUid] with { ParentUid = targetFolderUid, Name = item.TargetName };
-                yield return new NodeMoveResult(item.NodeUid, Result<Exception>.Success);
-            }
-        }
-
-        private IEnumerable<Node> Children(NodeUid parent) => _nodes.Values.Where(n => n.ParentUid == parent && n.TrashTime is null);
-
-        private NodeUid? Find(RemotePath path)
-        {
-            var current = RootUid;
-            foreach (var segment in path.Segments)
-            {
-                var child = Children(current).FirstOrDefault(c => c.Name.TryGetValue(out var name) && name == segment);
-                if (child is null)
-                {
-                    return null;
-                }
-
-                current = child.Uid;
-            }
-
-            return current;
-        }
-
-        private Node Add(string path, bool isFolder, bool trashed, bool decryptable)
-        {
-            var remote = P(path);
-            var parent = Find(MoveService.Parent(remote)) ?? throw new InvalidOperationException($"No parent for {path}.");
-            var uid = NewUid();
-            Result<string, ProtonDriveError> name = decryptable ? remote.Segments[^1] : new ProtonDriveError("bad key");
-            DateTime? trashTime = trashed ? DateTime.UtcNow : null;
-
-            Node node = isFolder
-                ? new FolderNode { Uid = uid, ParentUid = parent, Name = name, CreationTime = DateTime.UtcNow, TrashTime = trashTime, NameAuthor = default(Author), KeyAuthor = default(Author), OwnedBy = new OwnedBy(), IsShared = false, IsSharedByUrl = false, DirectRole = MemberRole.Inherited, Errors = [] }
-                : new FileNode
-                {
-                    Uid = uid, ParentUid = parent, Name = name, CreationTime = DateTime.UtcNow, TrashTime = trashTime, NameAuthor = default(Author), KeyAuthor = default(Author), OwnedBy = new OwnedBy(), IsShared = false, IsSharedByUrl = false, DirectRole = MemberRole.Inherited, Errors = [],
-                    MediaType = "text/plain",
-                    TotalStorageSize = 1,
-                    ActiveRevision = new Revision { Uid = RevisionUid.Parse($"{uid}~rev"), State = RevisionState.Active, CreationTime = DateTime.UtcNow, StorageSize = 1, Thumbnails = [], ClaimedAdditionalMetadata = null },
-                };
-
-            _nodes[uid] = node;
-            return node;
-        }
-
-        private NodeUid NewUid() => NodeUid.Parse($"vol~n{_next++}");
-    }
 }
