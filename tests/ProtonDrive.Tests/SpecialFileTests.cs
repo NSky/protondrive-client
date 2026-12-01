@@ -12,6 +12,7 @@ namespace NSkyLabs.ProtonDrive.Tests;
 /// reading a FIFO with no writer blocks forever, so a regression hangs instead of failing.
 /// </summary>
 [SupportedOSPlatform("linux")]
+[SupportedOSPlatform("macos")]
 public sealed class SpecialFileTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
