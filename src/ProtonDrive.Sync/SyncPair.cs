@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NSkyLabs.ProtonDrive.Core.Files;
 using NSkyLabs.ProtonDrive.Core.IO;
 
 namespace NSkyLabs.ProtonDrive.Sync;
@@ -7,7 +8,7 @@ namespace NSkyLabs.ProtonDrive.Sync;
 /// <summary>A local folder kept in sync with a remote folder.</summary>
 internal sealed record SyncPair
 {
-    /// <summary>Short random ID; names the pair's state database and lock file.</summary>
+    /// <summary>Short random ID; names the pair's state database and lock file (see <see cref="SyncPairStore.DatabasePath"/>).</summary>
     public required string Id { get; init; }
 
     public required string LocalPath { get; init; }
@@ -17,38 +18,45 @@ internal sealed record SyncPair
 
     public required string RemoteRootUid { get; init; }
 
+    /// <summary>What the file services need to know about this pair (see <see cref="SyncedFolder"/>).</summary>
+    public SyncedFolder ToSyncedFolder() => new(LocalPath, RemoteRootUid);
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
-
-    [JsonIgnore]
-    public string DatabasePath => Path.Combine(SyncPairStore.StateDirectory, $"{Id}.db");
-
-    [JsonIgnore]
-    public string LockPath => Path.Combine(SyncPairStore.StateDirectory, $"{Id}.lock");
 }
 
-/// <summary>Reads and writes the configured sync pairs (<c>~/.config/protondrive/sync.json</c>).</summary>
-internal static class SyncPairStore
+/// <summary>
+/// Reads and writes the configured sync pairs (<c>sync.json</c> in the config folder), and knows where each pair's
+/// state is kept. Several processes can use it at once: changes happen under <c>sync.lock</c>.
+/// </summary>
+internal sealed class SyncPairStore(ProtonDriveOptions options)
 {
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(30);
 
-    public static string FilePath { get; } = Path.Combine(AppInfo.ConfigDirectory, "sync.json");
+    public ProtonDriveOptions Options => options;
 
-    public static string StateDirectory { get; } = Path.Combine(AppInfo.StateDirectory, "sync");
+    public string FilePath => Path.Combine(options.ConfigDirectory, "sync.json");
 
-    private static string LockPath => Path.Combine(AppInfo.ConfigDirectory, "sync.lock");
+    /// <summary>Held while <c>sync.json</c> is read or changed.</summary>
+    private string FileLockPath => Path.Combine(options.ConfigDirectory, "sync.lock");
 
-    public static IReadOnlyList<SyncPair> Load()
+    /// <summary>The pair's sync state database.</summary>
+    public string DatabasePath(SyncPair pair) => Path.Combine(options.SyncStateDirectory, $"{pair.Id}.db");
+
+    /// <summary>The lock that keeps two sync passes of the same pair from running at once.</summary>
+    public string LockPath(SyncPair pair) => Path.Combine(options.SyncStateDirectory, $"{pair.Id}.lock");
+
+    public IReadOnlyList<SyncPair> Load()
     {
-        using (FileLock.Acquire(LockPath, LockTimeout))
+        using (FileLock.Acquire(FileLockPath, LockTimeout))
         {
             return LoadCore();
         }
     }
 
     /// <summary>Loads, changes and saves the pair list under the lock.</summary>
-    public static T Update<T>(Func<List<SyncPair>, T> change)
+    public T Update<T>(Func<List<SyncPair>, T> change)
     {
-        using (FileLock.Acquire(LockPath, LockTimeout))
+        using (FileLock.Acquire(FileLockPath, LockTimeout))
         {
             var pairs = LoadCore();
             var result = change(pairs);
@@ -64,7 +72,7 @@ internal static class SyncPairStore
         return pairs.FirstOrDefault(p => p.Id == idOrPath || p.LocalPath == fullPath);
     }
 
-    private static List<SyncPair> LoadCore()
+    private List<SyncPair> LoadCore()
     {
         if (!File.Exists(FilePath))
         {
@@ -76,9 +84,9 @@ internal static class SyncPairStore
         return file?.Pairs ?? [];
     }
 
-    private static void Save(List<SyncPair> pairs)
+    private void Save(List<SyncPair> pairs)
     {
-        PrivateDirectory.Ensure(AppInfo.ConfigDirectory);
+        PrivateDirectory.Ensure(options.ConfigDirectory);
 
         var tempPath = FilePath + ".tmp";
         using (var stream = File.Create(tempPath))

@@ -1,0 +1,345 @@
+using NSkyLabs.ProtonDrive.Core.Drive;
+using NSkyLabs.ProtonDrive.Core.Files;
+using Proton.Drive.Sdk;
+using Proton.Drive.Sdk.Nodes;
+using Proton.Drive.Sdk.Nodes.Move;
+using Proton.Sdk;
+
+namespace NSkyLabs.ProtonDrive.Tests;
+
+public sealed class MoveServiceTests
+{
+    private readonly FakeDrive _drive = new();
+
+    public MoveServiceTests()
+    {
+        // /Docs/a.txt, /Docs/b.txt, /Docs/Sub/, /Archive/old.txt, /Archive/Docs (a file), /top.txt
+        _drive.Folder("/Docs");
+        _drive.File("/Docs/a.txt");
+        _drive.File("/Docs/b.txt");
+        _drive.Folder("/Docs/Sub");
+        _drive.Folder("/Archive");
+        _drive.File("/Archive/old.txt");
+        _drive.File("/top.txt");
+    }
+
+    private MoveService Service => new(_drive);
+
+    // ---- Moving and renaming ----
+
+    [Fact]
+    public async Task Several_items_move_into_an_existing_folder_and_keep_their_names()
+    {
+        var plan = await Plan(["/Docs/a.txt", "/Docs/b.txt"], "/Archive");
+        var results = await Service.ExecuteAsync(plan, null, CancellationToken.None);
+
+        Assert.All(results, r => Assert.True(r.Moved));
+        Assert.True(_drive.Exists("/Archive/a.txt"));
+        Assert.True(_drive.Exists("/Archive/b.txt"));
+        Assert.False(_drive.Exists("/Docs/a.txt"));
+
+        var call = Assert.Single(_drive.Calls);
+        Assert.Equal(_drive.Uid("/Archive"), call.Target);
+        Assert.All(call.Items, i => Assert.Equal(i.CurrentName, i.TargetName));
+        Assert.All(call.Items, i => Assert.Equal(_drive.Uid("/Docs"), i.CurrentParentUid));
+    }
+
+    [Fact]
+    public async Task One_item_moves_to_a_new_path_in_another_folder()
+    {
+        await Move(["/Docs/a.txt"], "/Archive/renamed.txt");
+
+        Assert.True(_drive.Exists("/Archive/renamed.txt"));
+        Assert.False(_drive.Exists("/Docs/a.txt"));
+    }
+
+    [Fact]
+    public async Task A_new_path_in_the_same_folder_is_a_rename()
+    {
+        await Move(["/Docs/a.txt"], "/Docs/c.txt");
+
+        Assert.True(_drive.Exists("/Docs/c.txt"));
+        Assert.Equal("a.txt", Assert.Single(Assert.Single(_drive.Calls).Items).CurrentName);
+    }
+
+    [Fact]
+    public async Task A_folder_moves_with_its_contents()
+    {
+        _drive.File("/Docs/Sub/inner.txt");
+
+        await Move(["/Docs/Sub"], "/Archive");
+
+        Assert.True(_drive.Exists("/Archive/Sub/inner.txt"));
+    }
+
+    [Fact]
+    public async Task Changing_only_the_case_of_a_name_is_allowed()
+    {
+        await Move(["/Docs/a.txt"], "/Docs/A.txt");
+
+        Assert.True(_drive.Exists("/Docs/A.txt"));
+    }
+
+    [Fact]
+    public async Task The_same_source_given_twice_is_moved_once()
+    {
+        var plan = await Plan(["/Docs/a.txt", "Docs/a.txt", "/Docs/./a.txt"], "/Archive");
+
+        Assert.True(plan.CanMove);
+        Assert.Single(plan.Items);
+    }
+
+    [Fact]
+    public async Task Moving_into_the_root_works()
+    {
+        await Move(["/Docs/a.txt"], "/");
+
+        Assert.True(_drive.Exists("/a.txt"));
+    }
+
+    // ---- Rename mode ----
+
+    [Fact]
+    public async Task Rename_mode_refuses_a_name_taken_by_a_folder_instead_of_moving_into_it()
+    {
+        var plan = await Service.PlanAsync([P("/Docs/a.txt")], P("/Docs/Sub"), MoveMode.Rename, CancellationToken.None);
+
+        Assert.Equal(MoveProblemKind.NameTaken, Assert.Single(plan.Problems).Kind);
+        Assert.Contains("a folder", plan.Problems[0].Message);
+    }
+
+    [Fact]
+    public async Task Move_mode_moves_into_that_folder()
+    {
+        await Move(["/Docs/a.txt"], "/Docs/Sub");
+
+        Assert.True(_drive.Exists("/Docs/Sub/a.txt"));
+    }
+
+    // ---- Guardrails: nothing is overwritten, everything is checked first ----
+
+    [Fact]
+    public async Task A_taken_name_is_refused_and_nothing_is_moved_even_for_the_other_items()
+    {
+        _drive.File("/Archive/b.txt");
+
+        var plan = await Plan(["/Docs/a.txt", "/Docs/b.txt"], "/Archive");
+
+        var problem = Assert.Single(plan.Problems);
+        Assert.Equal(MoveProblemKind.NameTaken, problem.Kind);
+        Assert.Equal("/Archive/b.txt already exists (a file).", problem.Message);
+        Assert.False(plan.CanMove);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service.ExecuteAsync(plan, null, CancellationToken.None));
+        Assert.Empty(_drive.Calls);
+    }
+
+    [Fact]
+    public async Task A_destination_that_is_a_file_is_never_overwritten()
+    {
+        var plan = await Plan(["/Docs/a.txt"], "/top.txt");
+
+        Assert.Equal(MoveProblemKind.NotAFolder, Assert.Single(plan.Problems).Kind);
+        Assert.Contains("nothing is ever overwritten", plan.Problems[0].Message);
+    }
+
+    [Fact]
+    public async Task Several_sources_need_an_existing_folder()
+    {
+        var plan = await Plan(["/Docs/a.txt", "/Docs/b.txt"], "/Nowhere");
+
+        Assert.Equal(MoveProblemKind.NotFound, Assert.Single(plan.Problems).Kind);
+        Assert.Contains("must be an existing folder", plan.Problems[0].Message);
+    }
+
+    [Theory]
+    [InlineData("/Nowhere/x.txt", nameof(MoveProblemKind.NotFound), "/Nowhere does not exist. Create the folder first.")]
+    [InlineData("/top.txt/x.txt", nameof(MoveProblemKind.NotAFolder), "/top.txt is not a folder.")]
+    public async Task The_folder_of_a_new_path_must_exist(string destination, string kind, string message)
+    {
+        var plan = await Plan(["/Docs/a.txt"], destination);
+
+        Assert.Equal(new MoveProblem(Enum.Parse<MoveProblemKind>(kind), message), Assert.Single(plan.Problems));
+    }
+
+    [Fact]
+    public async Task Every_missing_source_is_reported_and_nothing_is_moved()
+    {
+        var plan = await Plan(["/Docs/a.txt", "/Docs/missing1", "/missing2"], "/Archive");
+
+        Assert.Equal(2, plan.Problems.Count);
+        Assert.All(plan.Problems, p => Assert.Equal(MoveProblemKind.NotFound, p.Kind));
+        Assert.False(plan.CanMove);
+    }
+
+    [Fact]
+    public async Task An_item_already_at_the_target_is_reported()
+    {
+        var plan = await Plan(["/Docs/a.txt"], "/Docs");
+
+        Assert.Equal(new MoveProblem(MoveProblemKind.AlreadyThere, "/Docs/a.txt is already /Docs/a.txt."), Assert.Single(plan.Problems));
+    }
+
+    [Theory]
+    [InlineData("/Docs")]
+    [InlineData("/Docs/Sub")]
+    public async Task A_folder_cannot_move_into_itself_or_its_subfolders(string destination)
+    {
+        var plan = await Plan(["/Docs"], destination);
+
+        Assert.Contains(plan.Problems, p => p.Kind == MoveProblemKind.IntoItself);
+    }
+
+    [Fact]
+    public async Task A_folder_cannot_move_to_a_new_path_inside_itself()
+    {
+        var plan = await Plan(["/Docs"], "/Docs/Sub/Docs2");
+
+        Assert.Equal(MoveProblemKind.IntoItself, Assert.Single(plan.Problems).Kind);
+    }
+
+    [Fact]
+    public async Task Two_sources_that_would_get_the_same_name_are_refused()
+    {
+        _drive.File("/Archive/a.txt");
+        _drive.File("/Docs/Sub/x.txt");
+        _drive.Folder("/Other");
+        _drive.File("/Other/x.txt");
+
+        var plan = await Plan(["/Docs/Sub/x.txt", "/Other/x.txt"], "/Docs");
+
+        var problem = Assert.Single(plan.Problems);
+        Assert.Equal(MoveProblemKind.SameTarget, problem.Kind);
+        Assert.Equal("/Docs/Sub/x.txt, /Other/x.txt would all become /Docs/x.txt.", problem.Message);
+    }
+
+    [Fact]
+    public async Task An_item_in_the_trash_does_not_hold_its_name()
+    {
+        _drive.File("/Archive/a.txt", trashed: true);
+
+        await Move(["/Docs/a.txt"], "/Archive");
+
+        Assert.True(_drive.Exists("/Archive/a.txt"));
+    }
+
+    [Fact]
+    public async Task A_source_found_with_a_name_that_then_fails_to_decrypt_is_refused()
+    {
+        _drive.UndecryptableOnResolve = _drive.Uid("/Docs/a.txt");
+
+        var plan = await Plan(["/Docs/a.txt"], "/Archive");
+
+        Assert.Equal(MoveProblemKind.NameNotDecryptable, Assert.Single(plan.Problems).Kind);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Docs/..")]
+    public async Task The_root_of_my_files_cannot_be_moved(string source)
+    {
+        var plan = await Plan(["/Docs/a.txt", source], "/Archive");
+
+        Assert.Equal(MoveProblemKind.Usage, Assert.Single(plan.Problems).Kind);
+    }
+
+    [Fact]
+    public async Task Problems_are_found_without_changing_anything()
+    {
+        _drive.File("/Archive/a.txt");
+
+        await Plan(["/Docs/a.txt", "/Docs"], "/Docs/Sub");
+        await Plan(["/Docs/a.txt"], "/Archive");
+
+        Assert.Empty(_drive.Calls);
+        Assert.True(_drive.Exists("/Docs/a.txt"));
+    }
+
+    // ---- Results from Proton Drive ----
+
+    [Fact]
+    public async Task A_failure_for_one_item_is_reported_and_the_others_still_move()
+    {
+        _drive.FailUids.Add(_drive.Uid("/Docs/b.txt"));
+        var seen = new List<MoveItemResult>();
+
+        var plan = await Plan(["/Docs/a.txt", "/Docs/b.txt"], "/Archive");
+        var results = await Service.ExecuteAsync(plan, seen.Add, CancellationToken.None);
+
+        Assert.Equal(results, seen);
+        Assert.True(results.Single(r => r.Item.Name == "a.txt").Moved);
+        Assert.Equal("server said no", results.Single(r => r.Item.Name == "b.txt").Error);
+        Assert.True(_drive.Exists("/Docs/b.txt"));
+    }
+
+    [Fact]
+    public async Task An_item_without_a_result_from_proton_drive_counts_as_failed()
+    {
+        _drive.SkipResultUids.Add(_drive.Uid("/Docs/b.txt"));
+
+        var plan = await Plan(["/Docs/a.txt", "/Docs/b.txt"], "/Archive");
+        var results = await Service.ExecuteAsync(plan, null, CancellationToken.None);
+
+        Assert.Equal(2, results.Count);
+        Assert.Contains("did not report", results.Single(r => r.Item.Name == "b.txt").Error);
+    }
+
+    // ---- Notes about synced folders ----
+
+    [Fact]
+    public async Task Notes_say_what_the_next_sync_does()
+    {
+        _drive.Folder("/Synced");
+        _drive.File("/Synced/in.txt");
+        _drive.Folder("/Synced/Deeper");
+        var pair = Pair("/Synced", "/home/me/Synced");
+
+        Assert.Equal(
+            ["Note: /Synced/in.txt is in the folder synced with /home/me/Synced; the next sync moves the local copy too."],
+            await Notes(["/Synced/in.txt"], "/Synced/Deeper", MoveMode.Move, pair));
+        Assert.Equal(
+            ["Note: /Synced/in.txt leaves the folder synced with /home/me/Synced; the next sync moves the local copy to that folder's local trash (.protondrive/trash)."],
+            await Notes(["/Synced/in.txt"], "/Archive", MoveMode.Move, pair));
+        Assert.Equal(
+            ["Note: /Docs/a.txt moves into the folder synced with /home/me/Synced; the next sync downloads it there."],
+            await Notes(["/Docs/a.txt"], "/Synced/Deeper", MoveMode.Move, pair));
+        Assert.Equal(
+            ["Note: /Synced is synced with /home/me/Synced; it stays synced after the move."],
+            await Notes(["/Synced"], "/Archive", MoveMode.Move, pair));
+        Assert.Empty(await Notes(["/Docs/a.txt"], "/Archive", MoveMode.Move, pair));
+    }
+
+    [Fact]
+    public async Task Rename_notes_say_the_local_copy_is_renamed()
+    {
+        _drive.Folder("/Synced");
+        _drive.File("/Synced/in.txt");
+
+        Assert.Equal(
+            ["Note: /Synced/in.txt is in the folder synced with /home/me/Synced; the next sync renames the local copy too."],
+            await Notes(["/Synced/in.txt"], "/Synced/new.txt", MoveMode.Rename, Pair("/Synced", "/home/me/Synced")));
+    }
+
+    // ---- Helpers ----
+
+    private static RemotePath P(string path) => RemotePath.Parse(path);
+
+    private Task<MovePlan> Plan(string[] sources, string destination) =>
+        Service.PlanAsync(sources.Select(P).ToList(), P(destination), MoveMode.Move, CancellationToken.None);
+
+    private async Task Move(string[] sources, string destination)
+    {
+        var plan = await Plan(sources, destination);
+        Assert.Empty(plan.Problems);
+        var results = await Service.ExecuteAsync(plan, null, CancellationToken.None);
+        Assert.All(results, r => Assert.True(r.Moved));
+    }
+
+    private async Task<List<string>> Notes(string[] sources, string destination, MoveMode mode, SyncedFolder pair)
+    {
+        var plan = await Service.PlanAsync(sources.Select(P).ToList(), P(destination), mode, CancellationToken.None);
+        Assert.Empty(plan.Problems);
+        return MoveService.GetSyncNotes(plan, [pair]).ToList();
+    }
+
+    private SyncedFolder Pair(string remotePath, string localPath) => new(localPath, _drive.Uid(remotePath).ToString());
+}

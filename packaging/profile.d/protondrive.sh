@@ -1,7 +1,7 @@
 # Installed by protondrive (/etc/profile.d/protondrive.sh).
 # When a user opens an interactive login shell (a terminal, SSH), lists their synced folders that need attention,
 # such as a paused sync or deletions waiting for confirmation. Prints nothing when everything is fine.
-# It only reads small files in the user's own ~/.local/state/protondrive/attention/.
+# It only reads small files in the user's own ~/.local/state/protondrive/attention/, without control characters.
 
 case $- in
     *i*)
@@ -14,7 +14,9 @@ case $- in
                     printf '\nprotondrive: synced folders need attention (details: protondrive sync status)\n'
                     _protondrive_header=0
                 fi
-                cat "$_protondrive_file"
+                # protondrive escapes control characters when it writes these files; drop any left in older ones
+                # (written before 0.3.0) so nothing can control the terminal.
+                LC_ALL=C tr -d '\000-\010\013-\037\177' < "$_protondrive_file"
             done
             [ "$_protondrive_header" = 0 ] && printf '\n'
         fi

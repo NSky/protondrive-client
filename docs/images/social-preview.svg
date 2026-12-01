@@ -34,7 +34,7 @@
         letter-spacing="3" fill="#2dd4bf">NSKY LABS</text>
   <text x="78" y="182" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="74" font-weight="700"
         fill="#f1f5f9">protondrive</text>
-  <text x="80" y="228" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="27" fill="#94a3b8">Command-line client for Proton Drive, with two-way folder sync</text>
+  <text x="80" y="228" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="27" fill="#94a3b8">Command-line client for Proton Drive, with two-way folder sync and MCP</text>
 
   <!-- Terminal -->
   <g transform="translate(80 268)">
@@ -68,7 +68,7 @@
     </g>
     <g transform="translate(768 436)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="42" y="21">Self-contained Linux binary</text>
+      <text x="42" y="21">AI assistants via MCP</text>
     </g>
   </g>
 

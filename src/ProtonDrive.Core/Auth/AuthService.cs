@@ -1,3 +1,4 @@
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using Proton.Drive.Sdk.Account;
 using Proton.Drive.Sdk.Account.Authentication;
 using Proton.Drive.Sdk.Account.Users;
@@ -5,15 +6,25 @@ using Proton.Sdk.Api;
 
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
-internal sealed class NotLoggedInException() : Exception($"Not logged in. Run '{AppInfo.CommandName} login' first.");
+/// <summary>There is no saved login: the app should ask the user to log in.</summary>
+public sealed class NotLoggedInException() : Exception("Not logged in.");
 
 /// <summary>
 /// A resumed, ready-to-use Proton session plus the account client bound to it.
 /// </summary>
-internal sealed record AuthenticatedContext(ProtonApiSession Session, ProtonAccountClient AccountClient, StoredSession Stored);
+/// <summary>
+/// A signed-in session, with the options it was opened with (see <see cref="ProtonDriveOptions"/>) and the state of
+/// its token refreshes.
+/// </summary>
+internal sealed record AuthenticatedContext(
+    ProtonApiSession Session,
+    ProtonAccountClient AccountClient,
+    StoredSession Stored,
+    ProtonDriveOptions Options,
+    TokenRefreshStatus TokenRefresh);
 
 /// <summary>Asks the user for what a login needs. Implemented by the front end (the console app).</summary>
-internal interface ILoginPrompter
+public interface ILoginPrompter
 {
     string ReadUsername();
 
@@ -28,8 +39,11 @@ internal interface ILoginPrompter
     void ShowError(string message);
 }
 
-internal sealed class AuthService(SessionStore store)
+/// <summary>Signs in, resumes and ends the Proton session saved in <paramref name="store"/>.</summary>
+internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOptions)
 {
+    public ProtonDriveOptions Options => driveOptions;
+
     private const int MaxSecondFactorAttempts = 3;
 
     public async Task<AuthenticatedContext> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken)
@@ -40,14 +54,15 @@ internal sealed class AuthService(SessionStore store)
         try
         {
             var cache = new PassphraseCapturingCacheRepository();
+            var refreshStatus = new TokenRefreshStatus();
             var options = new ProtonSessionOptions
             {
                 CacheRepository = cache,
-                UserAgent = AppInfo.UserAgent,
-                CustomHttpMessageHandlerFactory = CreateHttpHandler,
+                UserAgent = driveOptions.UserAgent,
+                CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus, HttpTrace.For(driveOptions)),
             };
 
-            var session = await ProtonApiSession.BeginAsync(username, password, AppInfo.ProtonAppVersion, options, cancellationToken)
+            var session = await ProtonApiSession.BeginAsync(username, password, driveOptions.AppVersion, options, cancellationToken)
                 .ConfigureAwait(false);
 
             var neededSecondFactor = session.IsWaitingForSecondFactorCode;
@@ -96,7 +111,7 @@ internal sealed class AuthService(SessionStore store)
             store.Save(stored);
             AttachPersistence(session, stored);
 
-            return new AuthenticatedContext(session, accountClient, stored);
+            return new AuthenticatedContext(session, accountClient, stored, driveOptions, refreshStatus);
         }
         finally
         {
@@ -107,11 +122,12 @@ internal sealed class AuthService(SessionStore store)
     public async Task<AuthenticatedContext> ResumeAsync(CancellationToken cancellationToken)
     {
         var stored = store.Load() ?? throw new NotLoggedInException();
+        var refreshStatus = new TokenRefreshStatus();
 
         var options = new ProtonClientOptions
         {
-            UserAgent = AppInfo.UserAgent,
-            CustomHttpMessageHandlerFactory = CreateHttpHandler,
+            UserAgent = driveOptions.UserAgent,
+            CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus, HttpTrace.For(driveOptions)),
         };
 
         var session = ProtonApiSession.Resume(
@@ -124,7 +140,7 @@ internal sealed class AuthService(SessionStore store)
             isWaitingForSecondFactorCode: false,
             (PasswordMode)stored.PasswordMode,
             accountBaseUrl: null,
-            AppInfo.ProtonAppVersion,
+            driveOptions.AppVersion,
             options);
 
         foreach (var (keyId, passphrase) in stored.KeyPassphrases)
@@ -134,7 +150,7 @@ internal sealed class AuthService(SessionStore store)
 
         AttachPersistence(session, stored);
 
-        return new AuthenticatedContext(session, CreateAccountClient(session), stored);
+        return new AuthenticatedContext(session, CreateAccountClient(session), stored, driveOptions, refreshStatus);
     }
 
     /// <summary>
@@ -171,8 +187,6 @@ internal sealed class AuthService(SessionStore store)
         store.Delete();
         return (true, warning);
     }
-
-    private DelegatingHandler CreateHttpHandler() => new ProtonHttpHandler(store);
 
     private static ProtonAccountClient CreateAccountClient(ProtonApiSession session)
     {

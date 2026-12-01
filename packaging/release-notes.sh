@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints the GitHub release notes for a version: its section of CHANGELOG.md, a link to the full list of changes
+# Prints the GitHub release notes for a version: its section of docs/CHANGELOG.md, a link to the full list of changes
 # since the previous version, and the notice.
 #
 #   packaging/release-notes.sh <version> [changelog] [repository]
@@ -9,7 +9,7 @@
 set -eu
 
 version=${1:?usage: release-notes.sh <version> [changelog] [repository]}
-changelog=${2:-CHANGELOG.md}
+changelog=${2:-docs/CHANGELOG.md}
 repository=${3:-${GITHUB_REPOSITORY:-NSky/protondrive-client}}
 
 heading=$(grep -m1 -F "## [$version]" "$changelog" || true)

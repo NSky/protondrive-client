@@ -1,9 +1,13 @@
 using System.Runtime.InteropServices;
+using NSkyLabs.ProtonDrive;
+using NSkyLabs.ProtonDrive.Cli;
 using NSkyLabs.ProtonDrive.Cli.Drive;
+using NSkyLabs.ProtonDrive.Cli.Mcp;
 using NSkyLabs.ProtonDrive.Cli.Service;
 using NSkyLabs.ProtonDrive.Cli.Session;
 using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Cli.Terminal;
+using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Sync;
 using Proton.Sdk.Api;
 
@@ -24,11 +28,19 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
 // Names from Proton Drive and the disk must not control the terminal (escape sequences in file names).
 TerminalOutput.Install();
 
-// What a long step is doing: a live status line on a terminal, an occasional line in logs.
-await using var activityStatus = ActivityStatus.Start(showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet"));
+// What a long step is doing: a live status line on a terminal, an occasional line in logs. The whole command is one
+// operation, so one tracker collects the steps the libraries report while it runs.
+// No live line for the MCP server: its stderr is the client's log, not a terminal anyone watches.
+var activity = new ActivityTracker();
+using var tracking = Activity.Track(activity);
+await using var activityStatus = ActivityStatus.Start(
+    showLiveLine: !args.Any(a => a is "--no-progress" or "-q" or "--quiet") && args.FirstOrDefault() != "mcp",
+    activity);
 
-var sessionStore = new SessionStore(AppInfo.ConfigDirectory);
-var auth = new AuthService(sessionStore);
+// Where this user's data lives, and how the client identifies itself: built once and passed down.
+var options = AppInfo.ForThisUser();
+var sessionStore = new SessionStore(options.ConfigDirectory);
+var account = new ProtonDriveAccount(options);
 var command = args.Length > 0 ? args[0] : "help";
 
 // The progress flags only turn off the status line here; commands without a transfer display ignore them.
@@ -41,7 +53,7 @@ try
         case "login":
         {
             var username = GetOption(args, "--username", "-u");
-            var context = await auth.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token);
+            var context = (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             Console.WriteLine($"Logged in as {context.Session.Username} <{address.EmailAddress}>.");
             return 0;
@@ -49,7 +61,7 @@ try
 
         case "logout":
         {
-            var (wasLoggedIn, warning) = await auth.LogoutAsync(cts.Token);
+            var (wasLoggedIn, warning) = await account.LogoutAsync(cts.Token);
             if (warning is not null)
             {
                 Console.Error.WriteLine($"Warning: {warning}");
@@ -62,7 +74,7 @@ try
         case "whoami":
         case "status":
         {
-            var context = await auth.ResumeAsync(cts.Token);
+            var context = (await account.ResumeAsync(cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             var keyState = "locked";
             try
@@ -89,8 +101,8 @@ try
         case "ls":
         case "list":
         {
-            var context = await auth.ResumeAsync(cts.Token);
-            return await ListCommand.RunAsync(context, commandArgs.Length > 1 ? commandArgs[1] : null, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await ListCommand.RunAsync(session.Files, commandArgs.Length > 1 ? commandArgs[1] : null, cts.Token);
         }
 
         case "info":
@@ -103,8 +115,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await InfoCommand.RunAsync(context, positional, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await InfoCommand.RunAsync(session.Context, positional, cts.Token);
         }
 
         case "download":
@@ -121,8 +133,8 @@ try
             }
 
             var showProgress = !flags.Overlaps(["--no-progress", "-q", "--quiet"]);
-            var context = await auth.ResumeAsync(cts.Token);
-            return await DownloadCommand.RunAsync(context, positional[0], positional[1], showProgress, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await DownloadCommand.RunAsync(session.Files, positional[0], positional[1], showProgress, cts.Token);
         }
 
         case "upload":
@@ -139,8 +151,8 @@ try
             }
 
             var showProgress = !flags.Overlaps(["--no-progress", "-q", "--quiet"]);
-            var context = await auth.ResumeAsync(cts.Token);
-            return await UploadCommand.RunAsync(context, positional[0], positional.ElementAtOrDefault(1), showProgress, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await UploadCommand.RunAsync(session.Files, positional[0], positional.ElementAtOrDefault(1), showProgress, cts.Token);
         }
 
         case "delete":
@@ -156,8 +168,16 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await DeleteCommand.RunAsync(context, positional, flags.Overlaps(["--recursive", "-r"]), flags.Contains("--permanent"), flags.Overlaps(["--yes", "-y"]), cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await DeleteCommand.RunAsync(
+                session.Files,
+                positional,
+                flags.Overlaps(["--recursive", "-r"]),
+                flags.Contains("--permanent"),
+                flags.Overlaps(["--yes", "-y"]),
+                DeleteCommand.TerminalPrompt,
+                () => SyncedFolderNotes.Load(options),
+                cts.Token);
         }
 
         case "move":
@@ -170,8 +190,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await MoveCommand.RunAsync(context, positional, cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await MoveCommand.RunAsync(session.Files, positional, () => SyncedFolderNotes.Load(options), cts.Token);
         }
 
         case "rename":
@@ -185,8 +205,8 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await RenameCommand.RunAsync(context, positional[0], positional[1], cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await RenameCommand.RunAsync(session.Files, positional[0], positional[1], () => SyncedFolderNotes.Load(options), cts.Token);
         }
 
         case "mkdir":
@@ -200,39 +220,42 @@ try
                 return 2;
             }
 
-            var context = await auth.ResumeAsync(cts.Token);
-            return await MkdirCommand.RunAsync(context, positional, flags.Overlaps(["--parents", "-p"]), cts.Token);
+            var session = await account.ResumeAsync(cts.Token);
+            return await MkdirCommand.RunAsync(session.Files, positional, flags.Overlaps(["--parents", "-p"]), cts.Token);
         }
 
         case "sync":
-            return await SyncCommand.RunAsync(auth, args[1..], cts.Token);
+            return await SyncCommand.RunAsync(account, args[1..], cts.Token);
+
+        case "mcp":
+            return await McpServerCommand.RunAsync(account, args[1..], cts.Token);
 
         case "service":
-            return ServiceCommand.Run(args[1..], sessionStore);
+            return ServiceCommand.Run(args[1..], sessionStore, options);
 
         case "session":
             return SessionCommand.Run(commandArgs[1..], sessionStore);
 
         case "version":
         case "--version":
-            Console.WriteLine($"{AppInfo.CommandName} {AppInfo.Version} ({AppInfo.ProtonAppVersion})");
+            Console.WriteLine($"{AppInfo.CommandName} {AppInfo.Version} ({options.AppVersion})");
             return 0;
 
         case "help":
         case "--help":
         case "-h":
-            PrintHelp();
+            PrintHelp(options);
             return 0;
 
         default:
             Console.Error.WriteLine($"Unknown command '{command}'.");
-            PrintHelp();
+            PrintHelp(options);
             return 2;
     }
 }
-catch (NotLoggedInException ex)
+catch (NotLoggedInException)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(CliMessages.NotLoggedIn);
     return 1;
 }
 catch (ServiceException ex)
@@ -247,14 +270,20 @@ catch (SyncUsageException ex)
     Console.Error.WriteLine(SyncCommand.Usage);
     return 2;
 }
-catch (Exception ex) when (ex is RemotePathNotFoundException or DownloadTargetException or UploadTargetException or SyncRootUnavailableException)
+catch (Exception ex) when (ex is RemotePathNotFoundException or DownloadTargetException or UploadTargetException or SyncRootUnavailableException or SyncFolderRefusedException)
 {
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
-catch (ProtonApiException ex)
+catch (ProtonDriveApiException ex)
 {
     Console.Error.WriteLine(DescribeApiError(ex));
+    return 1;
+}
+catch (ProtonApiException ex)
+{
+    // From the commands that still use the SDK directly (info, whoami, sync).
+    Console.Error.WriteLine(DescribeApiError(ApiErrors.From(ex)));
     return 1;
 }
 catch (OperationCanceledException)
@@ -286,19 +315,19 @@ static string? GetOption(string[] args, string longName, string shortName)
     return null;
 }
 
-static string DescribeApiError(ProtonApiException ex)
+static string DescribeApiError(ProtonDriveApiException ex)
 {
-    var hint = ex.Code switch
+    var hint = ex.Kind switch
     {
-        9001 => " Human verification (CAPTCHA) was requested; this client cannot complete it yet. Try signing in via the web once, then retry later.",
-        10013 => $" The session has expired. Run '{AppInfo.CommandName} login' again.",
+        ProtonApiErrorKind.HumanVerificationRequired => " Human verification (CAPTCHA) was requested; this client cannot complete it yet. Try signing in via the web once, then retry later.",
+        ProtonApiErrorKind.SessionEnded => $" The session has expired. Run '{AppInfo.CommandName} login' again.",
         _ => string.Empty,
     };
 
     return $"Proton API error {ex.Code}: {ex.Message?.TrimEnd('.')}.{hint}";
 }
 
-static void PrintHelp()
+static void PrintHelp(ProtonDriveOptions options)
 {
     // Bold headings on a terminal; plain text when piped or with NO_COLOR.
     var bold = !Console.IsOutputRedirected
@@ -357,6 +386,15 @@ static void PrintHelp()
           service disable             Stop background sync
           service status              Show the state of background sync
 
+        {H("AI assistants (MCP)")}
+          mcp                         Run a Model Context Protocol server on stdin/stdout, for AI clients that
+                                      start it themselves; it never listens on the network
+              --read-only               offer no tool that changes Proton Drive
+              --root <path>             only this folder in My files, seen as /
+              --local-dir <folder>      the only local folder upload and download may use (otherwise none)
+              --no-content              never return file contents (no read_text_file)
+              --max-read <size>         largest file read_text_file returns (default 1M)
+
         {H("Other")}
           version                     Show version information
           help                        Show this help
@@ -365,8 +403,8 @@ static void PrintHelp()
           -q, --no-progress           No status line or progress display
 
         {H("Files")}
-          Settings and session: {AppInfo.ConfigDirectory}
-          Sync state:           {AppInfo.StateDirectory}
+          Settings and session: {options.ConfigDirectory}
+          Sync state:           {options.StateDirectory}
 
         {H("Notice")}
         {notice}

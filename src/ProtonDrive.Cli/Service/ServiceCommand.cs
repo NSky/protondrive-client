@@ -28,7 +28,7 @@ internal static class ServiceCommand
           protondrive service status             Show the background sync and its recent log
         """;
 
-    public static int Run(string[] args, SessionStore sessionStore)
+    public static int Run(string[] args, SessionStore sessionStore, ProtonDriveOptions options)
     {
         var flags = args.Where(a => a.StartsWith('-')).ToHashSet(StringComparer.Ordinal);
         var positional = args.Where(a => !a.StartsWith('-')).ToArray();
@@ -52,14 +52,14 @@ internal static class ServiceCommand
 
         return positional[0] switch
         {
-            "enable" => Enable(useTimer: flags.Contains("--timer"), sessionStore),
+            "enable" => Enable(useTimer: flags.Contains("--timer"), sessionStore, new SyncPairStore(options)),
             "disable" => Disable(),
-            "status" => Status(),
+            "status" => Status(new SyncPairStore(options)),
             _ => throw new ServiceException($"Unknown service command '{positional[0]}'."),
         };
     }
 
-    private static int Enable(bool useTimer, SessionStore sessionStore)
+    private static int Enable(bool useTimer, SessionStore sessionStore, SyncPairStore pairs)
     {
         if (Environment.UserName == "root" || Environment.GetEnvironmentVariable("SUDO_USER") is { Length: > 0 })
         {
@@ -71,7 +71,7 @@ internal static class ServiceCommand
             throw new ServiceException($"Not logged in. Run '{AppInfo.CommandName} login' first.");
         }
 
-        if (SyncPairStore.Load().Count == 0)
+        if (pairs.Load().Count == 0)
         {
             Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'; the service picks it up when it next starts.");
         }
@@ -118,7 +118,7 @@ internal static class ServiceCommand
         return 0;
     }
 
-    private static int Status()
+    private static int Status(SyncPairStore pairs)
     {
         var watch = Run("systemctl", "--user", "is-enabled", WatchUnit).Output.Trim();
         var timer = Run("systemctl", "--user", "is-enabled", TimerUnit).Output.Trim();
@@ -127,7 +127,8 @@ internal static class ServiceCommand
         Console.WriteLine($"Background sync: {mode}");
         Console.WriteLine($"Runs after logout (linger): {(IsLingerEnabled() ? "yes" : "no")}");
 
-        var problems = SyncPairStore.Load().Select(SyncAttention.GetSummary).OfType<string>().ToList();
+        var attention = new SyncAttention(pairs.Options);
+        var problems = pairs.Load().Select(attention.GetSummary).OfType<string>().ToList();
         Console.WriteLine(problems.Count == 0 ? "Synced folders: no problems" : "Synced folders that need attention:");
         foreach (var problem in problems)
         {

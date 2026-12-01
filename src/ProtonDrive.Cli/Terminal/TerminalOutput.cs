@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using NSkyLabs.ProtonDrive.Core.Text;
 
 namespace NSkyLabs.ProtonDrive.Cli.Terminal;
 
@@ -94,34 +95,16 @@ internal static class TerminalOutput
                 result.Append(text, i, length);
                 i += length - 1;
             }
-            else if (NeedsEscape(c, keepLayout))
-            {
-                result.Append(c <= '\u00ff'
-                    ? string.Create(CultureInfo.InvariantCulture, $"\\x{(int)c:X2}")
-                    : string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}"));
-            }
             else
             {
-                result.Append(c);
+                VisibleText.AppendEscaped(result, c, keepLayout);
             }
         }
 
         return result.ToString();
     }
 
-    private static bool NeedsEscape(char c, bool keepLayout)
-    {
-        if (keepLayout && c is '\n' or '\t')
-        {
-            return false;
-        }
-
-        return c < ' '
-            || c is >= '\u007f' and <= '\u009f'
-            || c is '\u061c' or '\u200e' or '\u200f' or '\u2028' or '\u2029'
-            || c is >= '\u202a' and <= '\u202e'
-            || c is >= '\u2066' and <= '\u2069';
-    }
+    private static bool NeedsEscape(char c, bool keepLayout) => VisibleText.NeedsEscape(c, keepLayout);
 
     /// <summary>ESC [ params m, with params one of <see cref="AllowedSgr"/>.</summary>
     private static bool TryMatchAllowedSgr(string text, int start, out int length)

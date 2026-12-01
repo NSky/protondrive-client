@@ -1,8 +1,5 @@
-using NSkyLabs.ProtonDrive.Cli.Terminal;
-using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using System.Globalization;
-using NSkyLabs.ProtonDrive.Core.Auth;
-using Proton.Drive.Sdk.Nodes;
+using NSkyLabs.ProtonDrive.Cli.Terminal;
 
 namespace NSkyLabs.ProtonDrive.Cli.Drive;
 
@@ -11,73 +8,46 @@ namespace NSkyLabs.ProtonDrive.Cli.Drive;
 /// </summary>
 internal static class ListCommand
 {
-    public static async Task<int> RunAsync(AuthenticatedContext context, string? pathArgument, CancellationToken cancellationToken)
+    public static async Task<int> RunAsync(DriveFiles files, string? pathArgument, CancellationToken cancellationToken)
     {
-        var path = RemotePath.Parse(pathArgument);
-        var browser = DriveBrowser.Create(context);
+        var path = RemotePath.Parse(pathArgument).ToString();
+        var items = await files.ListAsync(path, cancellationToken).ConfigureAwait(false);
 
-        var node = await browser.ResolveAsync(path, cancellationToken).ConfigureAwait(false);
-
-        List<Node> entries;
-        if (node is FolderNode folder)
-        {
-            entries = [];
-            using var activity = Activity.Begin($"Listing {path}", "items");
-            await foreach (var child in browser.ListChildrenAsync(folder, cancellationToken).ConfigureAwait(false))
-            {
-                entries.Add(child);
-                activity.Increment();
-            }
-        }
-        else
-        {
-            entries = [node];
-        }
-
-        var rows = entries
-            .Select(ToRow)
-            .OrderBy(r => r.IsFolder ? 0 : 1)
-            .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(r => r.Name, StringComparer.Ordinal)
-            .ToList();
-
-        if (rows.Count == 0)
+        if (items.Count == 0)
         {
             Console.Error.WriteLine($"{path}: empty folder");
             return 0;
         }
 
-        var sizeWidth = Math.Max(4, rows.Max(r => r.Size.Length));
-
-        foreach (var row in rows)
+        foreach (var line in Lines(items, TerminalOutput.OutputName))
         {
-            Console.WriteLine($"{row.Type}  {row.Modified}  {row.Size.PadLeft(sizeWidth)}  {TerminalOutput.OutputName(row.Name)}{(row.IsFolder ? "/" : string.Empty)}");
+            Console.WriteLine(line);
         }
 
         return 0;
     }
 
-    private static Row ToRow(Node node)
+    /// <summary>
+    /// One line per item: type (<c>d</c> for a folder), modification time, size and name. <paramref name="name"/> makes
+    /// a name safe to show where the lines go.
+    /// </summary>
+    internal static IEnumerable<string> Lines(IReadOnlyList<DriveItem> items, Func<string, string> name)
     {
-        var name = DriveBrowser.GetName(node);
+        var rows = items.Select(i => (Item: i, Size: i.Size is { } size && i.Kind != DriveItemKind.Folder ? FormatSize(size) : "-")).ToList();
+        var sizeWidth = Math.Max(4, rows.Count == 0 ? 0 : rows.Max(r => r.Size.Length));
 
-        return node switch
+        foreach (var (item, size) in rows)
         {
-            FolderNode folder => new Row(IsFolder: true, "d", FormatTime(folder.CreationTime), "-", name),
-            FileNode file => new Row(
-                IsFolder: false,
-                "-",
-                FormatTime(file.ActiveRevision.ClaimedModificationTime?.UtcDateTime ?? file.ActiveRevision.CreationTime),
-                FormatSize(file.ActiveRevision.ClaimedSize ?? file.ActiveRevision.StorageSize),
-                name),
-            _ => new Row(IsFolder: false, "?", FormatTime(node.CreationTime), "-", name),
-        };
-    }
-
-    private static string FormatTime(DateTime utcTime)
-    {
-        var local = DateTime.SpecifyKind(utcTime, DateTimeKind.Utc).ToLocalTime();
-        return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            var type = item.Kind switch
+            {
+                DriveItemKind.Folder => "d",
+                DriveItemKind.File or DriveItemKind.Document => "-",
+                _ => "?",
+            };
+            var modified = item.Modified.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            var suffix = item.Kind == DriveItemKind.Folder ? "/" : string.Empty;
+            yield return $"{type}  {modified}  {size.PadLeft(sizeWidth)}  {name(item.Name)}{suffix}";
+        }
     }
 
     private static string FormatSize(long bytes)
@@ -96,6 +66,4 @@ internal static class ListCommand
             ? $"{bytes} B"
             : value.ToString(value < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " " + units[unit];
     }
-
-    private sealed record Row(bool IsFolder, string Type, string Modified, string Size, string Name);
 }

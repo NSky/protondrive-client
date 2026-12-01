@@ -13,13 +13,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Sync.Tests" />
+    <InternalsVisibleTo Include="NSkyLabs.ProtonDrive.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="NSkyLabs.ProtonDrive.Core" />
     <Using Include="NSkyLabs.ProtonDrive.Core.Auth" />
     <Using Include="NSkyLabs.ProtonDrive.Core.Drive" />
+    <Using Include="NSkyLabs.ProtonDrive.Core.Files" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
   </ItemGroup>
 
 </Project>

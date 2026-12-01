@@ -44,6 +44,8 @@ publish:
 	install -m 644 packaging/profile.d/protondrive.sh $(STAGE)/profile.d/
 	install -m 755 packaging/install.sh $(STAGE)/
 	install -m 644 README.md LICENSE $(STAGE)/
+	install -d $(STAGE)/docs
+	install -m 644 docs/COMMANDS.md docs/SYNC.md docs/MCP.md $(STAGE)/docs/
 	echo "$(VERSION)" > $(STAGE)/VERSION
 	@echo "Built $(STAGE). Install with: sudo make install"
 
@@ -71,7 +73,8 @@ packages:
 		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager rpm --target artifacts/
 
 test:
-	$(DOTNET) run --project tests/ProtonDrive.Sync.Tests
+	$(DOTNET) run --project tests/ProtonDrive.Tests
+	$(DOTNET) run --project tests/ProtonDrive.Cli.Tests
 
 clean:
 	rm -rf artifacts

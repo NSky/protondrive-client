@@ -3,7 +3,7 @@
 
 [Unit]
 Description=Proton Drive sync every 15 minutes
-Documentation=file://@DOCDIR@/README.md
+Documentation=file://@DOCDIR@/docs/SYNC.md file://@DOCDIR@/README.md
 
 [Timer]
 OnStartupSec=2min

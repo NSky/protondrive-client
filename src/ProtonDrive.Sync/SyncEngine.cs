@@ -24,12 +24,10 @@ internal sealed record SyncPassOptions
 /// Runs sync passes for one pair: refresh the remote tree from events, scan the local folder, plan, check, execute.
 /// A one-shot <c>sync</c> runs a pass; watch mode runs passes when something changes.
 /// </summary>
-internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observer, SyncAttention attention)
+internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observer, SyncAttention attention, SyncPairStore pairs)
 {
     /// <summary>Failures in a row (network, server) before the user is alerted; single failures are usually transient.</summary>
     private const int FailuresBeforeAttention = 3;
-
-    private const int MaxListedItems = 50;
 
     private const string FailureCountKey = "consecutive_failures";
     private const string FirstFailureKey = "first_failure_at";
@@ -52,7 +50,7 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
 
     public async Task<SyncPassResult> RunAsync(SyncPair pair, SyncPassOptions options, CancellationToken cancellationToken)
     {
-        using var pairLock = FileLock.TryAcquire(pair.LockPath);
+        using var pairLock = FileLock.TryAcquire(pairs.LockPath(pair));
         if (pairLock is null)
         {
             var busy = new SyncPassResult(SyncPassOutcome.Busy, Message: "another process is syncing this folder");
@@ -60,7 +58,7 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
             return busy;
         }
 
-        using var state = SyncStateStore.Open(pair.DatabasePath);
+        using var state = SyncStateStore.Open(pairs.DatabasePath(pair));
 
         try
         {
@@ -242,49 +240,19 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
 
         var notice = result switch
         {
-            { Outcome: SyncPassOutcome.Refused } => new AttentionNotice(
-                AttentionKind.LocalFolderEmpty,
-                "sync stopped: the local folder is empty, but items were synced before",
-                $"""
-                {result.Message}
-                Nothing is synced for this folder until this is resolved.
-
-                - If the folder is on a disk that is not mounted, mount it; syncing resumes by itself.
-                - If you emptied the folder on purpose and want the items deleted on Proton Drive too (they go to its
-                  trash), run: {AppInfo.CommandName} sync --force {pair.LocalPath}
-                """),
-            { Held: { HeldOnServer: true } held } => new AttentionNotice(
-                AttentionKind.DeletionsHeld,
-                $"{result.HeldDeletions} local deletion(s) wait for confirmation before being applied on Proton Drive",
-                $"""
-                {held.HeldReason}
-                That many deletions could be an accident, so they were not applied on Proton Drive.
-                Everything else keeps syncing.
-
-                Deleted locally, still on Proton Drive:
-                {ListItems(held.HeldDeletions.Select(a => pair.RemotePath.TrimEnd('/') + "/" + a.Path))}
-
-                - To delete them on Proton Drive too (they go to its trash), run:
-                  {AppInfo.CommandName} sync --force {pair.LocalPath}
-                - To get them back locally instead, download them again, e.g.:
-                  {AppInfo.CommandName} download <remote-path> <local-folder>
-                """),
-            { Held: { HeldOnServer: false, HeldDeletions.Count: > 0 } held } => new AttentionNotice(
-                AttentionKind.RemoteFolderEmpty,
-                $"sync paused: the remote folder is empty, {result.HeldDeletions} local item(s) kept",
-                $"""
-                {held.HeldReason}
-                This could be an accident, so the local copies are kept, and nothing is synced for this folder
-                until you resolve it.
-
-                Kept locally, no longer on Proton Drive:
-                {ListItems(held.HeldDeletions.Select(a => a.Path))}
-
-                - If the items were deleted by mistake, restore them from the Proton Drive trash (in the web app);
-                  syncing then resumes by itself.
-                - If they were deleted on purpose, move the local copies to the local trash by running:
-                  {AppInfo.CommandName} sync --force {pair.LocalPath}
-                """),
+            { Outcome: SyncPassOutcome.Refused } => new AttentionNotice(AttentionKind.LocalFolderEmpty) { Reason = result.Message },
+            { Held: { HeldOnServer: true } held } => new AttentionNotice(AttentionKind.DeletionsHeld)
+            {
+                Reason = held.HeldReason,
+                Items = [.. held.HeldDeletions.Select(a => pair.RemotePath.TrimEnd('/') + "/" + a.Path)],
+                Count = result.HeldDeletions,
+            },
+            { Held: { HeldOnServer: false, HeldDeletions.Count: > 0 } held } => new AttentionNotice(AttentionKind.RemoteFolderEmpty)
+            {
+                Reason = held.HeldReason,
+                Items = [.. held.HeldDeletions.Select(a => a.Path)],
+                Count = result.HeldDeletions,
+            },
             _ => null,
         };
 
@@ -316,17 +284,11 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
         switch (ex)
         {
             case SyncRootUnavailableException:
-                RaiseAttention(pair, state, new AttentionNotice(
-                    AttentionKind.FolderUnavailable,
-                    $"sync stopped: {ex.Message.TrimEnd('.')}",
-                    $"""
-                    {ex.Message}
-                    Nothing is synced for this folder until this is resolved; syncing resumes by itself afterwards.
-                    To stop syncing this folder instead, run: {AppInfo.CommandName} sync remove {pair.LocalPath}
-                    """));
+                RaiseAttention(pair, state, new AttentionNotice(AttentionKind.FolderUnavailable) { Reason = ex.Message });
                 return;
 
-            case Proton.Sdk.Api.ProtonApiException { Code: 10013 } or Core.Auth.NotLoggedInException:
+            case Core.Auth.NotLoggedInException:
+            case var _ when ApiErrors.IsSessionEnded(ex):
                 RaiseAttention(pair, state, SyncAttention.SessionEndedNotice);
                 return;
         }
@@ -340,29 +302,13 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
 
         if (count >= FailuresBeforeAttention)
         {
-            RaiseAttention(pair, state, new AttentionNotice(
-                AttentionKind.Failing,
-                $"sync is failing: {ex.Message.TrimEnd('.')}",
-                $"""
-                Syncing this folder has failed {count} times in a row since {state.GetMeta(FirstFailureKey)}.
-                Last error: {ex.Message}
-
-                It keeps retrying. If the error is about the network, check the connection; otherwise see the log:
-                  journalctl --user -u protondrive-sync-watch
-                """));
+            RaiseAttention(pair, state, new AttentionNotice(AttentionKind.Failing)
+            {
+                Reason = ex.Message,
+                Count = count,
+                FailingSince = state.GetMeta(FirstFailureKey),
+            });
         }
-    }
-
-    private static string ListItems(IEnumerable<string> paths)
-    {
-        var list = paths.ToList();
-        var lines = list.Take(MaxListedItems).Select(p => "  " + p).ToList();
-        if (list.Count > MaxListedItems)
-        {
-            lines.Add($"  ... and {list.Count - MaxListedItems} more");
-        }
-
-        return string.Join("\n", lines);
     }
 
     private static Dictionary<string, T> Without<T>(IReadOnlyDictionary<string, T> items, IReadOnlyList<string> excluded)
