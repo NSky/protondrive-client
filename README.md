@@ -163,7 +163,8 @@ protondrive sync                               # one pass over all synced folder
 ### Running it in the background
 
 To keep your folders in sync without a terminal open, run it as your own systemd user service. It keeps going after
-you log out and starts again at boot. There are two modes; enabling one turns the other off.
+you log out and starts again at boot. There are two modes: pick one, you
+don't need both. Enabling one turns the other off.
 
 **Watch mode, the best choice for most users.** It syncs continuously: local changes within seconds, changes in
 Proton Drive within about 30 seconds.
