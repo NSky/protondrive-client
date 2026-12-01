@@ -111,7 +111,7 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal("refresh-0", store.Load()!.RefreshToken);
     }
 
-    [Fact]
+    [UnixFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void A_leftover_temporary_file_does_not_keep_its_permissions()
     {

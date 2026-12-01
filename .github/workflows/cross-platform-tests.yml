@@ -4,10 +4,8 @@ name: Cross-platform tests
 # there); this checks the parts of the libraries that differ by OS. It runs on pushes to branches other than master
 # that change the libraries or their tests, and by hand from the Actions tab.
 #
-# - "Platform-specific tests" must pass: the local file type (SpecialFileTests on macOS, WindowsFileTypeTests on
-#   Windows) and the check whether one local folder is inside another.
-# - "All library tests" runs the rest for information and does not fail the job: some tests still assume Linux
-#   (Unix permissions, /dev/null, mkfifo on Windows).
+# Tests that need something only some systems have skip themselves elsewhere: [UnixFact] (FIFOs, sockets, Unix
+# permissions) runs on Linux and macOS, and WindowsFileTypeTests on Windows only.
 
 on:
   workflow_dispatch:
@@ -75,13 +73,5 @@ jobs:
       - name: Build
         run: dotnet build tests/ProtonDrive.Tests -c Release
 
-      - name: Platform-specific tests
-        run: |
-          dotnet run --project tests/ProtonDrive.Tests -c Release --no-build -- \
-            -method '*SpecialFileTests.*' \
-            -method '*WindowsFileTypeTests.*' \
-            -method '*.A_local_folder_is_inside_another*'
-
-      - name: All library tests (for information)
-        continue-on-error: true
+      - name: Library tests
         run: dotnet run --project tests/ProtonDrive.Tests -c Release --no-build

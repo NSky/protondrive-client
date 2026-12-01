@@ -19,7 +19,18 @@ public sealed class ProtonDriveOptionsTests : IDisposable
         var options = ProtonDriveOptions.ForUser("my-app", "external-drive-myapp@1.0.0-stable", "my-app/1.0");
 
         Assert.Equal("my-app", Path.GetFileName(options.ConfigDirectory));
-        Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
+
+        // Linux: $XDG_STATE_HOME/my-app. Elsewhere: <local application data>/my-app/state.
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
+        }
+        else
+        {
+            Assert.Equal("state", Path.GetFileName(options.StateDirectory));
+            Assert.Equal("my-app", Path.GetFileName(Path.GetDirectoryName(options.StateDirectory)));
+        }
+
         Assert.NotEqual(options.ConfigDirectory, options.StateDirectory);
         Assert.Equal("external-drive-myapp@1.0.0-stable", options.AppVersion);
         Assert.Equal("my-app/1.0", options.UserAgent);
