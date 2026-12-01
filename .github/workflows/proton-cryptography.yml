@@ -4,8 +4,10 @@ name: Proton.Cryptography package
 # NuGet package Proton.Cryptography and publishes it to this repository owner's GitHub Packages feed:
 #   https://nuget.pkg.github.com/<owner>/index.json
 # Proton does not publish it on nuget.org. The sources are used exactly as Proton publishes them; this workflow
-# only builds the Rust native library for linux-x64 and linux-arm64 (the platforms protondrive-client supports) and
-# packs it with the .NET library. The package does not work on Windows or macOS.
+# only builds the Rust native library and packs it with the .NET library, for Linux, Windows and macOS, each on x64
+# and arm64. Each library is built on a runner of its own platform, which then runs Proton's tests against it.
+# Windows uses Rust's MSVC toolchain with a static C runtime, so the DLL needs no Visual C++ redistributable;
+# Proton's own builds use LLVM-MinGW instead, which GitHub's runners do not have.
 #
 # - Weekly (Mondays), it checks whether upstream `main` has commits the latest published package was not built
 #   from, and if so builds and publishes the next patch version (0.40.1 -> 0.40.2). Upstream has no tags or version
@@ -141,11 +143,16 @@ jobs:
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
 
+  # Each runtime is built natively on its own platform, so the tests below run against the exact library packed.
+  # The packed names follow Proton's own layout (build/justfile upstream): no "lib" prefix on Windows and macOS.
   native:
     name: Native library (${{ matrix.rid }})
     needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -160,6 +167,26 @@ jobs:
             target: aarch64-unknown-linux-gnu
             built: libproton_crypto.so
             packaged: libproton_crypto.so
+          - rid: win-x64
+            os: windows-2025
+            target: x86_64-pc-windows-msvc
+            built: proton_crypto.dll
+            packaged: proton_crypto.dll
+          - rid: win-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            built: proton_crypto.dll
+            packaged: proton_crypto.dll
+          - rid: osx-x64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            built: libproton_crypto.dylib
+            packaged: proton_crypto.dylib
+          - rid: osx-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            built: libproton_crypto.dylib
+            packaged: proton_crypto.dylib
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,8 +194,20 @@ jobs:
           ref: ${{ needs.check.outputs.sha }}
           persist-credentials: false
 
+      # rustup comes with every runner image except, possibly, Windows on Arm.
       - name: Install Rust toolchain
         run: |
+          if ! command -v rustup >/dev/null; then
+            if [ "${RUNNER_OS}" = Windows ]; then
+              curl -sSfLo rustup-init.exe "https://static.rust-lang.org/rustup/dist/${{ matrix.target }}/rustup-init.exe"
+              ./rustup-init.exe -y --profile minimal --default-toolchain none
+              rm rustup-init.exe
+            else
+              curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            fi
+            export PATH="${HOME}/.cargo/bin:${PATH}"
+            echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+          fi
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add ${{ matrix.target }}
@@ -183,8 +222,13 @@ jobs:
           key: cargo-${{ matrix.target }}-${{ hashFiles('src/rust/proton-crypto-ffi/Cargo.toml') }}
           restore-keys: cargo-${{ matrix.target }}-
 
+      # On Windows, link the C runtime statically, as Proton's config does for its own Windows targets. Each variable
+      # applies to its own target only. Like Proton's, it replaces the build-wide flags (Arm crypto cfgs) there.
       - name: Build
         working-directory: src/rust/proton-crypto-ffi
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+          CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release --target ${{ matrix.target }}
 
       - name: Stage library
@@ -193,6 +237,22 @@ jobs:
           cp src/rust/proton-crypto-ffi/target/${{ matrix.target }}/release/${{ matrix.built }} \
              bin/runtimes/${{ matrix.rid }}/native/${{ matrix.packaged }}
           ls -la bin/runtimes/${{ matrix.rid }}/native
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The test project copies bin/runtimes/<the SDK's own RID>/native next to itself, so the SDK must be the
+      # runner's own architecture. The upstream sources trigger nullability warnings (CS8620) with current .NET 10
+      # SDKs, which the project turns into errors in Release builds. They do not affect behavior.
+      - name: Run tests
+        run: |
+          sdk_rid=$(dotnet --info | sed -n 's/^ *RID: *//p' | head -n 1 | tr -d '\r')
+          if [ "${sdk_rid}" != "${{ matrix.rid }}" ]; then
+            echo "::error::The .NET SDK runs as ${sdk_rid}, not ${{ matrix.rid }}; the tests would not load this library."
+            exit 1
+          fi
+          dotnet run --project tests/dotnet/Proton.Cryptography.Tests.csproj -c Release -p:TreatWarningsAsErrors=false
 
       - uses: actions/upload-artifact@v7
         with:
@@ -245,11 +305,7 @@ jobs:
           done
           find bin/runtimes -type f | sort
 
-      # The upstream sources trigger nullability warnings (CS8620) with current .NET 10 SDKs, which the
-      # project turns into errors in Release builds. They do not affect behavior.
-      - name: Run tests (linux-x64)
-        run: dotnet run --project tests/dotnet/Proton.Cryptography.Tests.csproj -c Release -p:TreatWarningsAsErrors=false
-
+      # The tests ran on each platform in the native jobs. Nullability warnings: see "Run tests" there.
       - name: Pack
         run: ${TOOLS} pack src/dotnet/Proton.Cryptography.csproj -p:TreatWarningsAsErrors=false
 
@@ -258,6 +314,10 @@ jobs:
           ${TOOLS} verify "out/${PACKAGE_ID}.${VERSION}.nupkg" \
             runtimes/linux-x64/native/libproton_crypto.so \
             runtimes/linux-arm64/native/libproton_crypto.so \
+            runtimes/win-x64/native/proton_crypto.dll \
+            runtimes/win-arm64/native/proton_crypto.dll \
+            runtimes/osx-x64/native/proton_crypto.dylib \
+            runtimes/osx-arm64/native/proton_crypto.dylib \
             lib/net10.0/Proton.Cryptography.dll
 
       - uses: actions/upload-artifact@v7

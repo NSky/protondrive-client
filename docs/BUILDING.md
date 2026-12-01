@@ -15,11 +15,12 @@ The Proton packages are not published on nuget.org. They come from the GitHub Pa
 | Package | Built from | By |
 | --- | --- | --- |
 | `Proton.Sdk`, `Proton.Drive.Sdk`, `Proton.Drive.Sdk.Account` | [ProtonDriveApps/sdk](https://github.com/ProtonDriveApps/sdk) release tags, unchanged | `.github/workflows/proton-drive-sdk.yml` in this repository |
-| `Proton.Cryptography` (linux-x64, linux-arm64) | [ProtonDriveApps/dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto), unchanged | `.github/workflows/proton-cryptography.yml` in this repository |
+| `Proton.Cryptography` (Linux, Windows and macOS, each x64 and arm64) | [ProtonDriveApps/dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto), unchanged | `.github/workflows/proton-cryptography.yml` in this repository |
 
 **`Proton.Cryptography`** is built here straight from Proton's repository. Every Monday the workflow checks whether
 Proton's `main` branch has commits that the latest published package was not built from. If it has, it builds the
-native library for each runtime, runs Proton's tests, and publishes the next patch version (0.40.1, then 0.40.2, …).
+native library for each runtime on a runner of that platform, runs Proton's tests there against it, and publishes
+the next patch version (0.40.1, then 0.40.2, …).
 Proton's repository has no version numbers of its own, so these are this feed's. Each package's release notes name
 the exact upstream commit, which is how the next check knows what was built. It can also be run by hand from the
 Actions tab, for any upstream branch, tag or commit, with a chosen version, and with or without publishing. A new
