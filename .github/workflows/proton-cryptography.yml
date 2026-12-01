@@ -262,7 +262,7 @@ jobs:
           retention-days: 7
 
   pack:
-    name: Test, pack and publish
+    name: Pack and publish
     needs: [check, native]
     runs-on: ubuntu-24.04
     permissions:
