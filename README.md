@@ -1,20 +1,19 @@
 <p align="center">
   <img src="docs/images/social-preview.png" width="800"
-       alt="protondrive: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
+       alt="protondrive-client: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
 </p>
 
 # protondrive-client
 
 Command-line client (CLI) for Proton Drive, written in C# on top of the
 [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with bidirectional synchronization of local
-folders.
+folders and built-in MCP server for AI assistants.
 
 > [!NOTE]
 > This is unofficial, third-party software. It is not affiliated with, endorsed by or
 > supported by Proton AG; "Proton" and "Proton Drive" are trademarks of Proton AG. It is provided "as is",
 > without warranty of any kind, and the authors accept no responsibility or liability for any loss of data,
-> damage to your account or other harm resulting from its use. The sync feature changes and deletes files on
-> both sides: keep independent backups of anything important. See [Disclaimer](#disclaimer).
+> damage to your account or other harm resulting from its use. See [Disclaimer](#disclaimer).
 
 ## Contents
 
@@ -22,9 +21,10 @@ folders.
 - [Features](#features)
 - [Install](#install)
   - [Background sync for each user](#background-sync-for-each-user)
+  - [Install details](#install-details)
 - [Building from source](#building-from-source)
 - [Commands](#commands)
-- [AI assistants (MCP)](#ai-assistants-mcp) ([MCP.md](docs/MCP.md))
+- [AI assistants (MCP)](#ai-assistants-mcp)
 - [Sync](#sync)
   - [Running it in the background](#running-it-in-the-background)
 - [Where data is stored](#where-data-is-stored)
@@ -37,8 +37,8 @@ folders.
   encryption.
 - **Built on Proton's own open-source libraries:** the [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk)
   and Proton's [cryptography library](https://github.com/ProtonDriveApps/dotnet-crypto). Login, keys,
-  encryption and API calls all go through Proton's code; this project adds the command line and the sync
-  engine.
+  encryption and API calls all go through Proton's code; this project adds the command line, the sync
+  engine and MCP server for AI assistants
 - **Your password stays with Proton's code.** It is never stored, logged or accepted on the command line, and
   the login itself is Proton's (SRP: the password is not sent to the server). The
   [security review](docs/SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
@@ -49,13 +49,11 @@ folders.
 
 ## Features
 
-Proton's own [Proton Drive CLI](https://proton.me/support/drive-cli) (June 2026) runs only when you run a command:
-as its [announcement](https://proton.me/blog/proton-drive-cli) says it does not include a full
-synchronization engine. protondrive brings that sync to the Linux terminal.
+**protondrive-client** brings two-way synchronization and AI assistants to the Linux terminal.
 
-| | Proton Drive CLI (official) | protondrive |
+| | Proton Drive CLI (official) | **protondrive-client** |
 | --- | :---: | :---: |
-| **Basic file operations** | ✅ | ✅ |
+| **Basic file operations in the cloud** | ✅ | ✅ |
 | **Two-way folder sync** | ❌ | ✅ |
 | **Background sync** | ❌ | ✅ |
 | **AI assistants** (MCP server) | ❌ | ✅ |
@@ -65,14 +63,6 @@ synchronization engine. protondrive brings that sync to the Linux terminal.
 | **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install
-
-protondrive is installed system-wide, so every user on the machine can use it. Each user then signs in and
-chooses folders on their own: logins, settings and sync state stay in each user's home folder.
-
-The release archives are self-contained: no .NET runtime or other packages are needed. They work on
-x86-64 and ARM64 Linux distributions with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+,
-RHEL/Rocky/Alma 9+, openSUSE Leap 15.6+/Tumbleweed, Arch, and others). Alpine and other musl-based distributions
-are not supported.
 
 **On Debian, Ubuntu, Linux Mint and other .deb distributions**, download
 `nsky-protondrive-client_<version>-1_amd64.deb` (or `_arm64.deb`) from the
@@ -89,40 +79,23 @@ sudo apt install ./nsky-protondrive-client_0.2.12-1_amd64.deb
 sudo dnf install ./nsky-protondrive-client-0.2.12-1.x86_64.rpm     # openSUSE: sudo zypper install ./...
 ```
 
-The packages install into `/usr` (the table below, with `/usr` in place of `/usr/local`) and are removed with
-`sudo apt remove nsky-protondrive-client` or `sudo dnf remove nsky-protondrive-client`. They are not in a package
-repository yet, so updates are not automatic: install the next release's package the same way.
-
 **On Arch Linux**, from the AUR: `yay -S nsky-protondrive-client-bin` (or any AUR helper, or `makepkg -si`).
 
-**From a release** (download `protondrive-<version>-linux-x64.tar.gz` or `-linux-arm64.tar.gz` from the
-[releases page](https://github.com/NSky/protondrive-client/releases), and check it against `SHA256SUMS`):
+**On other distributions, from a release** (download `protondrive-<version>-linux-x64.tar.gz` or
+`-linux-arm64.tar.gz` from the [releases page](https://github.com/NSky/protondrive-client/releases), and check it
+against `SHA256SUMS`):
 
 ```bash
 tar -xzf protondrive-0.2.0-linux-x64.tar.gz
 sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --prefix /usr is also possible
 ```
 
-**From source** (needs the build prerequisites below):
+**From source** (needs the prerequisites in [BUILDING.md](docs/BUILDING.md)):
 
 ```bash
 make                  # as your user
 sudo make install     # PREFIX=/usr/local by default; DESTDIR is supported for packaging
 ```
-
-What goes where (with the default prefix `/usr/local`):
-
-| What | Where |
-| --- | --- |
-| The program and its two native libraries | `/usr/local/lib/protondrive/` |
-| The `protondrive` command (symlink) | `/usr/local/bin/protondrive` |
-| systemd user units | `/usr/local/lib/systemd/user/` |
-| README, command and sync reference, license | `/usr/local/share/doc/protondrive/`, `/usr/local/share/licenses/protondrive/` |
-| Login message about sync problems | `/etc/profile.d/protondrive.sh` (`SYSCONFDIR`, `--sysconfdir`) |
-
-To remove it: `sudo ./install.sh --uninstall` from the release folder, or `sudo make uninstall`. Users' settings and
-sync state in their home folders are left in place. Users who enabled background sync should first run
-`protondrive service disable`.
 
 ### Background sync for each user
 
@@ -148,6 +121,34 @@ restarts on it, but only once no sync pass is running, so an upload or download 
 timer mode starts the new version at its next pass anyway. A `sync --watch` started in a terminal only prints that a
 new version was installed. Services started by a version older than 0.2.7 do not do this yet: restart them once with
 `protondrive service enable`.
+
+### Install details
+
+**protondrive-client** is installed system-wide, so every user on the machine can use it. Each user then signs in
+and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
+
+The release archives and packages are self-contained: no .NET runtime or other packages are needed. They work on
+x86-64 and ARM64 Linux distributions with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+,
+RHEL/Rocky/Alma 9+, openSUSE Leap 15.6+/Tumbleweed, Arch, and others). Alpine and other musl-based distributions
+are not supported.
+
+The packages are not in a package repository yet, so updates are not automatic: install the next release's package
+the same way.
+
+What goes where (with the default prefix `/usr/local`; the packages install into `/usr`):
+
+| What | Where |
+| --- | --- |
+| The program and its two native libraries | `/usr/local/lib/protondrive/` |
+| The `protondrive` command (symlink) | `/usr/local/bin/protondrive` |
+| systemd user units | `/usr/local/lib/systemd/user/` |
+| README, command and sync reference, license | `/usr/local/share/doc/protondrive/`, `/usr/local/share/licenses/protondrive/` |
+| Login message about sync problems | `/etc/profile.d/protondrive.sh` (`SYSCONFDIR`, `--sysconfdir`) |
+
+To remove it: `sudo apt remove nsky-protondrive-client` or `sudo dnf remove nsky-protondrive-client` for the
+packages, `sudo ./install.sh --uninstall` from the release folder, or `sudo make uninstall`. Users' settings and
+sync state in their home folders are left in place. Users who enabled background sync should first run
+`protondrive service disable`.
 
 ## Building from source
 
