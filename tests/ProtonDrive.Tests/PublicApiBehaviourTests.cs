@@ -366,11 +366,29 @@ public sealed class PublicApiBehaviourTests : IDisposable
     [InlineData("/a", "/a", true)]
     [InlineData("/ab", "/a", false)]
     [InlineData("/a/..b", "/a", true)]
+    [InlineData("/a/..b/c", "/a", true)]
     [InlineData("/b", "/a", false)]
+    [InlineData("/b/c", "/a", false)]
+    [InlineData("/a", "/a/b", false)]
     public void A_local_folder_is_inside_another_by_path_parts(string path, string folder, bool inside)
     {
         Assert.Equal(inside, SyncFolders.IsSameOrInside(path, folder));
     }
+
+    [Theory(Skip = "Windows paths", SkipUnless = nameof(IsWindows))]
+    [InlineData(@"C:\a\b", @"C:\a", true)]
+    [InlineData(@"C:\a", @"C:\a", true)]
+    [InlineData(@"c:\A\b", @"C:\a", true)]
+    [InlineData(@"C:\ab", @"C:\a", false)]
+    [InlineData(@"C:\b\c", @"C:\a", false)]
+    [InlineData(@"C:\a", @"C:\a\b", false)]
+    [InlineData(@"D:\a", @"C:\a", false)]
+    public void A_local_folder_is_inside_another_on_windows(string path, string folder, bool inside)
+    {
+        Assert.Equal(inside, SyncFolders.IsSameOrInside(path, folder));
+    }
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
 
     private ProtonDriveOptions Options() => new()
     {

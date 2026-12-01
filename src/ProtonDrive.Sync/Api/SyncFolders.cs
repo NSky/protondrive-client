@@ -372,12 +372,21 @@ public sealed class SyncFolders
         return (folder.Uid.ToString(), created);
     }
 
-    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or inside it (local paths, both full).</summary>
+    /// <summary>
+    /// Whether <paramref name="path"/> is <paramref name="folder"/> or inside it (local paths, both full). A first part
+    /// that only starts with two dots (<c>..data</c>) is a folder inside; only <c>..</c> itself leads out. On Windows
+    /// the relative path uses <c>\</c>, and on another drive it is the full path.
+    /// </summary>
     internal static bool IsSameOrInside(string path, string folder)
     {
         var relative = Path.GetRelativePath(folder, path);
-        return relative == "."
-            || (relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative));
+        if (relative == ".")
+        {
+            return true;
+        }
+
+        var first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+        return first != ".." && !Path.IsPathRooted(relative);
     }
 
     internal static bool IsSameOrInsideRemote(string path, string folder)

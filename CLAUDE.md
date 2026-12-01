@@ -122,7 +122,8 @@ Sync invariants worth preserving (`docs/SYNC.md` has the full rules):
 - Conflicts keep both versions.
 - Proton Docs and Sheets have no content blocks, so they are skipped.
 - Only regular files are ever read. .NET shows FIFOs, sockets and devices as ordinary files, so check
-  `LocalFileType` (`Core/IO/`, `statx`) before reading a local file; reading a FIFO blocks forever.
+  `LocalFileType` (`Core/IO/`: `statx` on Linux, `lstat` on macOS, file attributes on Windows) before reading a
+  local file; reading a FIFO blocks forever.
 
 **Deployment model**: installed system-wide as root, but sync runs as per-user systemd **user** units (templates
 in `packaging/systemd/*.in`, installed by `packaging/install.sh` or `make install`; `ServiceCommand` only enables them). Per-user data lives in `~/.config/protondrive/`
