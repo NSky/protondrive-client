@@ -27,8 +27,8 @@ public sealed class UploadCommandTests : IDisposable
 
     public void Dispose()
     {
-        // An unreadable folder from a test would stop the cleanup.
-        foreach (var directory in Directory.EnumerateDirectories(_local, "*", SearchOption.AllDirectories))
+        // An unreadable folder from a test would stop the cleanup. Windows has no Unix modes (and no such test).
+        foreach (var directory in OperatingSystem.IsWindows() ? [] : Directory.EnumerateDirectories(_local, "*", SearchOption.AllDirectories))
         {
             try
             {

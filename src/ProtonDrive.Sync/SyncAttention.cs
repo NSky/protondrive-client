@@ -263,16 +263,14 @@ internal sealed class SyncAttention(ProtonDriveOptions options, Action<SyncPair,
 
     private string FormatNotice(SyncPair pair, AttentionNotice notice)
     {
+        // "\n" on every OS, like the details and footer the texts give (Notepad shows them fine).
         var text = new StringBuilder();
-        text.AppendLine("PROTONDRIVE SYNC NEEDS YOUR ATTENTION");
-        text.AppendLine();
-        text.AppendLine(CultureInfo.InvariantCulture, $"Folder:  {pair.LocalPath}  <->  Proton Drive {pair.RemotePath}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Problem: {_text.Summary(pair, notice)}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Updated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
-        text.AppendLine();
-        text.AppendLine(_text.Details(pair, notice).TrimEnd());
-        text.AppendLine();
-        text.AppendLine(_text.Footer.TrimEnd());
+        text.Append("PROTONDRIVE SYNC NEEDS YOUR ATTENTION\n\n");
+        text.Append(CultureInfo.InvariantCulture, $"Folder:  {pair.LocalPath}  <->  Proton Drive {pair.RemotePath}\n");
+        text.Append(CultureInfo.InvariantCulture, $"Problem: {_text.Summary(pair, notice)}\n");
+        text.Append(CultureInfo.InvariantCulture, $"Updated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}\n\n");
+        text.Append(_text.Details(pair, notice).TrimEnd()).Append("\n\n");
+        text.Append(_text.Footer.TrimEnd()).Append('\n');
 
         // It lists item names, and may be printed with cat: keep its lines, escape anything else.
         return VisibleText.Escape(text.ToString(), keepLayout: true);

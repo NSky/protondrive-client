@@ -11,9 +11,11 @@ namespace NSkyLabs.ProtonDrive.Cli.Tests;
 
 /// <summary>
 /// Named pipes, sockets and devices, which .NET shows as ordinary files. Every test that could read one has a timeout:
-/// reading a FIFO with no writer blocks forever, so a regression hangs instead of failing.
+/// reading a FIFO with no writer blocks forever, so a regression hangs instead of failing. Linux and macOS only:
+/// Windows has no FIFOs or Unix sockets in the file system.
 /// </summary>
 [SupportedOSPlatform("linux")]
+[SupportedOSPlatform("macos")]
 [Collection(ConsoleCollection.Name)]
 public sealed class SpecialFileCommandTests : IDisposable
 {
@@ -42,7 +44,7 @@ public sealed class SpecialFileCommandTests : IDisposable
 
     // ---- Upload ----
 
-    [Fact]
+    [UnixFact]
     public async Task Special_files_in_a_folder_are_skipped_and_the_rest_is_uploaded()
     {
         Regular("Folder/a.txt");
