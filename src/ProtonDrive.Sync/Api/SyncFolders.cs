@@ -232,15 +232,17 @@ public sealed class SyncFolders
             return pair;
         }) ?? throw new SyncFolderNotFoundException(idOrLocalPath);
 
-        // A folder that was never synced has no state yet (File.Delete throws when the folder is missing).
+        // A folder that was never synced has no state yet (File.Delete throws when the folder is missing). On Windows a
+        // file another process holds open (a sync still running on this folder) cannot be deleted; the folder is
+        // removed all the same, and the leftover files are never used again: each folder added gets a new ID.
         if (Directory.Exists(_store.Options.SyncStateDirectory))
         {
             foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
             {
-                File.Delete(_store.DatabasePath(removed) + suffix);
+                TryDelete(_store.DatabasePath(removed) + suffix);
             }
 
-            File.Delete(_store.LockPath(removed));
+            TryDelete(_store.LockPath(removed));
         }
 
         new SyncAttention(_store.Options).Clear(removed);
@@ -395,6 +397,18 @@ public sealed class SyncFolders
     }
 
     private static SyncFolder ToFolder(SyncPair pair) => new(pair.Id, pair.LocalPath, pair.RemotePath, pair.CreatedAt);
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left behind; see Remove.
+        }
+    }
 
     internal static SyncChange ToChange(SyncAction action) =>
         new(Enum.Parse<SyncChangeKind>(action.Kind.ToString()), action.Path, action.TargetPath);

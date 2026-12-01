@@ -121,6 +121,9 @@ Sync invariants worth preserving (`docs/SYNC.md` has the full rules):
 - An edit wins over a deletion.
 - Conflicts keep both versions.
 - Proton Docs and Sheets have no content blocks, so they are skipped.
+- Paths compare ordinally, but the local file system may not: `LocalNameRules.Probe` finds out each pass whether it
+  ignores case or Unicode normalization, and `NameClashes` leaves out paths that would become one local entry
+  (unless a planned move is a case-only rename). Local renames go through `LocalMove.Rename`.
 - Only regular files are ever read. .NET shows FIFOs, sockets and devices as ordinary files, so check
   `LocalFileType` (`Core/IO/`: `statx` on Linux, `lstat` on macOS, file attributes on Windows) before reading a
   local file; reading a FIFO blocks forever.

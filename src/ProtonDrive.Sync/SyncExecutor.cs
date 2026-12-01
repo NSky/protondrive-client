@@ -141,21 +141,20 @@ internal sealed class SyncExecutor
         var from = FullPath(action.Path);
         var to = FullPath(action.TargetPath!);
 
-        if (File.Exists(to) || Directory.Exists(to))
+        // A rename that changes only letter case or Unicode normalization: where the file system does not tell the two
+        // names apart, the target "exists" because it is the item itself.
+        if ((File.Exists(to) || Directory.Exists(to)) && !LocalNameRules.IsOtherSpellingOf(to, from))
         {
             throw new ChangedDuringSyncException($"{action.TargetPath} already exists locally");
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-        if (action.Local!.IsFolder)
-        {
-            Directory.Move(from, to);
-        }
-        else
+        if (!action.Local!.IsFolder)
         {
             EnsureUnchanged(action.Path, action.Local);
-            File.Move(from, to, overwrite: false);
         }
+
+        LocalMove.Rename(from, to, action.Local.IsFolder);
 
         _state.MoveBaseSubtree(action.Path, action.TargetPath!);
         return null;
@@ -675,7 +674,9 @@ internal sealed class SyncExecutor
     private static async Task<string> ComputeSha1Async(string path, CancellationToken cancellationToken)
     {
         ThrowIfNotRegularFile(path, path);
-        await using var stream = File.OpenRead(path);
+        // Other apps may hold the file open for writing (allowed on Windows only if this read shares writing too); a
+        // change while reading shows in the size or time on the next pass.
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var hash = await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
         return Convert.ToHexStringLower(hash);
     }

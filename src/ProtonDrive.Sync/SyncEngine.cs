@@ -166,10 +166,29 @@ internal sealed class SyncEngine(ProtonDriveClient client, ISyncObserver observe
             .Concat(baseItems.Values.Where(b => remote.UnknownNodeUids.Contains(b.NodeUid)).Select(b => b.Path))
             .ToList();
 
-        var plan = SyncPlanner.Plan(
-            Without(local.Items, excluded),
-            Without(remote.Items, excluded),
-            Without(baseItems, excluded));
+        // Names the local folder cannot tell apart (letter case, Unicode normalization) are left out too, so a download
+        // never lands on a different item. Leaving paths out can change the plan's moves, so it is planned again until
+        // nothing more clashes; every round leaves out at least one more path, so this ends.
+        var nameRules = LocalNameRules.Probe(pair.LocalPath);
+        SyncPlan plan;
+        while (true)
+        {
+            var localItems = Without(local.Items, excluded);
+            var remoteItems = Without(remote.Items, excluded);
+            plan = SyncPlanner.Plan(localItems, remoteItems, Without(baseItems, excluded));
+
+            var clashes = NameClashes.Find(localItems.Keys, remoteItems.Keys, plan, nameRules);
+            if (clashes.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var clash in clashes)
+            {
+                excluded.AddRange(clash.Paths);
+                observer.Warning(pair, clash.Describe());
+            }
+        }
 
         if (plan.IsEmpty)
         {
