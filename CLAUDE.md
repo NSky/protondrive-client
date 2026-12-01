@@ -70,7 +70,11 @@ reads the SDK nodes directly, for details the API does not carry.
 
 The libraries take their folders and identity from `ProtonDriveOptions` (Core): the config folder (session,
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
-`ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders.
+`ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
+Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
+The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux when the user turns it on,
+DPAPI on Windows by default (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
+only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.
 The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
 once with `AppInfo.ForThisUser()` and passes them down; `AuthenticatedContext.Options` and `SyncPairStore.Options`
 carry them on, so another app (or a test, on temporary folders) can keep its data elsewhere. The libraries never

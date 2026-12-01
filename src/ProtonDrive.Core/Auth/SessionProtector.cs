@@ -1,5 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
@@ -9,9 +12,66 @@ internal sealed class SessionProtectionException(string message, Exception? inne
 /// <summary>Encrypts the saved session at rest (see <see cref="SessionStore"/>).</summary>
 internal interface ISessionProtector
 {
+    /// <summary>
+    /// Sessions are saved encrypted unless the user turned encryption off: true where it needs no setup and costs
+    /// nothing (DPAPI on Windows). Elsewhere encryption is turned on by the user.
+    /// </summary>
+    bool EncryptsByDefault => false;
+
     byte[] Protect(byte[] plaintext);
 
     byte[] Unprotect(byte[] ciphertext);
+}
+
+/// <summary>The session encryption of this OS.</summary>
+internal static class SessionProtectors
+{
+    public static ISessionProtector ForThisOS() =>
+        OperatingSystem.IsWindows() ? DpapiProtector.Instance : SystemdCredentialProtector.Instance;
+}
+
+/// <summary>
+/// Encrypts with Windows DPAPI for the current user: the key comes from the user's Windows login, so a copy of the
+/// file is useless to another user or on another computer.
+/// </summary>
+/// <remarks>
+/// Like <see cref="SystemdCredentialProtector"/>, it protects copies of the file, not the running account: other
+/// programs running as the same user can decrypt it too. It is fast and needs no setup, so it is on by default.
+/// </remarks>
+[SupportedOSPlatform("windows")]
+internal sealed class DpapiProtector : ISessionProtector
+{
+    /// <summary>Mixed into the encryption: data that another app encrypted with DPAPI is refused.</summary>
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("protondrive-session");
+
+    public static DpapiProtector Instance { get; } = new();
+
+    public bool EncryptsByDefault => true;
+
+    public byte[] Protect(byte[] plaintext)
+    {
+        try
+        {
+            return ProtectedData.Protect(plaintext, Entropy, DataProtectionScope.CurrentUser);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new SessionProtectionException($"Windows could not encrypt the session: {ex.Message}", ex);
+        }
+    }
+
+    public byte[] Unprotect(byte[] ciphertext)
+    {
+        try
+        {
+            return ProtectedData.Unprotect(ciphertext, Entropy, DataProtectionScope.CurrentUser);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new SessionProtectionException(
+                $"Windows could not decrypt the session; it was encrypted for another user or on another computer: {ex.Message}", ex);
+        }
+    }
 }
 
 /// <summary>

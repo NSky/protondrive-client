@@ -1,8 +1,12 @@
 name: Cross-platform tests
 
-# Runs the library tests on macOS and Windows, x64 and arm64. The app itself is Linux-only (release.yml tests it
-# there); this checks the parts of the libraries that differ by OS. It runs on pushes to branches other than master
-# that change the libraries or their tests, and by hand from the Actions tab.
+# Runs the tests on macOS and Windows, x64 and arm64. The app itself is Linux-only for now (release.yml tests it
+# there); this checks the parts of the libraries that differ by OS, and shows what the command-line client still
+# assumes about Linux. It runs on pushes to branches other than master that change the code or its tests, and by
+# hand from the Actions tab.
+#
+# The CLI tests may fail until the client is ported: their step reports failures without failing the job, so the
+# library tests stay the signal. Make it required once they pass.
 #
 # Tests that need something only some systems have skip themselves elsewhere: [UnixFact] (FIFOs, sockets, Unix
 # permissions) runs on Linux and macOS, and WindowsFileTypeTests on Windows only.
@@ -14,7 +18,9 @@ on:
     paths:
       - src/ProtonDrive.Core/**
       - src/ProtonDrive.Sync/**
+      - src/ProtonDrive.Cli/**
       - tests/ProtonDrive.Tests/**
+      - tests/ProtonDrive.Cli.Tests/**
       - .github/workflows/cross-platform-tests.yml
 
 permissions:
@@ -71,7 +77,13 @@ jobs:
           fi
 
       - name: Build
-        run: dotnet build tests/ProtonDrive.Tests -c Release
+        run: |
+          dotnet build tests/ProtonDrive.Tests -c Release
+          dotnet build tests/ProtonDrive.Cli.Tests -c Release
 
       - name: Library tests
         run: dotnet run --project tests/ProtonDrive.Tests -c Release --no-build
+
+      - name: CLI tests (not required yet)
+        continue-on-error: true
+        run: dotnet run --project tests/ProtonDrive.Cli.Tests -c Release --no-build

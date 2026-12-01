@@ -22,18 +22,68 @@ internal sealed record LocalNameRules(bool IgnoresCase, bool IgnoresNormalizatio
         var key = path;
         if (IgnoresNormalization)
         {
-            try
-            {
-                key = key.Normalize(NormalizationForm.FormC);
-            }
-            catch (ArgumentException)
-            {
-                // Not valid Unicode (a lone surrogate): it has no normalized form, so it is compared as it is.
-            }
+            key = NormalizationWorks ? Normalize(key) : FoldWithoutNormalization(key);
         }
 
         return IgnoresCase ? key.ToUpperInvariant() : key;
     }
+
+    /// <summary>"é" as one code point, and as "e" plus a combining accent.</summary>
+    private const string Composed = "\u00e9";
+
+    private const string Decomposed = "e\u0301";
+
+    /// <summary>
+    /// False in .NET's globalization-invariant mode (the command-line client on Linux), where
+    /// <see cref="string.Normalize(NormalizationForm)"/> returns the string unchanged.
+    /// </summary>
+    internal static bool NormalizationWorks { get; } = Decomposed.Normalize(NormalizationForm.FormC) == Composed;
+
+    /// <summary>
+    /// Without normalization tables, a key that errs on the side of a clash: every character outside ASCII, and every
+    /// character followed by combining marks, becomes the same placeholder. Two spellings of one name always get the
+    /// same key; different names sometimes do too, and are then left out of sync with a warning, never mixed up.
+    /// </summary>
+    internal static string FoldWithoutNormalization(string path)
+    {
+        var builder = new StringBuilder(path.Length);
+        for (var i = 0; i < path.Length; i++)
+        {
+            var c = path[i];
+            if (c > 0x7F || (i + 1 < path.Length && IsCombiningMark(path[i + 1])))
+            {
+                builder.Append('\uFFFD');
+                while (i + 1 < path.Length && (IsCombiningMark(path[i + 1]) || char.IsLowSurrogate(path[i + 1])))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static string Normalize(string path)
+    {
+        try
+        {
+            return path.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Not valid Unicode (a lone surrogate): it has no normalized form, so it is compared as it is.
+            return path;
+        }
+    }
+
+    private static bool IsCombiningMark(char c) => char.GetUnicodeCategory(c)
+        is System.Globalization.UnicodeCategory.NonSpacingMark
+        or System.Globalization.UnicodeCategory.SpacingCombiningMark
+        or System.Globalization.UnicodeCategory.EnclosingMark;
 
     /// <summary>
     /// Finds out how the file system holding <paramref name="root"/> compares names, by creating a file in the
@@ -48,8 +98,9 @@ internal sealed record LocalNameRules(bool IgnoresCase, bool IgnoresNormalizatio
         {
             Directory.CreateDirectory(folder);
 
-            // Lowercase letters (and "é" as one code point), so both other spellings differ from it.
-            var name = $"name-probe-é-{Guid.NewGuid():N}";
+            // Lowercase letters (and "é" as one code point), so both other spellings differ from it. The decomposed
+            // spelling is written out: string.Normalize does nothing in globalization-invariant mode.
+            var name = $"name-probe-{Composed}-{Guid.NewGuid():N}";
             var path = Path.Combine(folder, name);
             using (new FileStream(path, FileMode.CreateNew, FileAccess.Write))
             {
@@ -59,7 +110,7 @@ internal sealed record LocalNameRules(bool IgnoresCase, bool IgnoresNormalizatio
             {
                 return new LocalNameRules(
                     IgnoresCase: File.Exists(Path.Combine(folder, name.ToUpperInvariant())),
-                    IgnoresNormalization: File.Exists(Path.Combine(folder, name.Normalize(NormalizationForm.FormD))));
+                    IgnoresNormalization: File.Exists(Path.Combine(folder, name.Replace(Composed, Decomposed, StringComparison.Ordinal))));
             }
             finally
             {

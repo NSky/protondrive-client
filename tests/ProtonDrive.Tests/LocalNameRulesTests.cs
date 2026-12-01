@@ -30,6 +30,15 @@ public sealed class LocalNameRulesTests : IDisposable
     }
 
     [Fact]
+    public void Without_normalization_tables_two_spellings_still_get_one_key()
+    {
+        Assert.Equal(LocalNameRules.FoldWithoutNormalization(Composed), LocalNameRules.FoldWithoutNormalization(Decomposed));
+        Assert.Equal(LocalNameRules.FoldWithoutNormalization("caf\u00e9/d\u00e9j\u00e0"), LocalNameRules.FoldWithoutNormalization("cafe\u0301/de\u0301ja\u0300"));
+        Assert.NotEqual(LocalNameRules.FoldWithoutNormalization("a.txt"), LocalNameRules.FoldWithoutNormalization("b.txt"));
+        Assert.Equal("Docs/a.txt", LocalNameRules.FoldWithoutNormalization("Docs/a.txt"));
+    }
+
+    [Fact]
     public void Probe_finds_the_usual_rules_of_each_OS_and_leaves_nothing_behind()
     {
         var rules = LocalNameRules.Probe(_root);

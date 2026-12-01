@@ -349,7 +349,7 @@ static void PrintHelp(ProtonDriveOptions options)
           whoami                      Show the signed-in account and check the session (also: status)
           logout                      Sign out and remove the saved credentials
           session status              Show where the saved login is kept and whether it is encrypted
-          session encrypt             Encrypt the saved login with systemd-creds, tied to this computer
+          session encrypt             Encrypt the saved login, tied to this computer
           session decrypt             Keep the saved login as a plain file readable only by you
 
         {H("Files on Proton Drive")}

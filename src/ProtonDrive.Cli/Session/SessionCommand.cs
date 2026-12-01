@@ -6,7 +6,7 @@ internal static class SessionCommand
     public static string Usage => $"""
         Usage:
           {AppInfo.CommandName} session status    Show where the saved login is and whether it is encrypted
-          {AppInfo.CommandName} session encrypt   Encrypt it with systemd-creds (systemd 256+), tied to this computer and user
+          {AppInfo.CommandName} session encrypt   Encrypt it, tied to this computer and user ({MethodHelp})
           {AppInfo.CommandName} session decrypt   Store it as a plain file readable only by you again
         """;
 
@@ -25,14 +25,14 @@ internal static class SessionCommand
                 return 0;
 
             case "encrypt":
-                if (!OperatingSystem.IsLinux())
+                if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
                 {
-                    Console.Error.WriteLine("Encrypting the session uses systemd-creds and is only available on Linux.");
+                    Console.Error.WriteLine("Encrypting the session is only available on Linux (systemd-creds) and Windows.");
                     return 1;
                 }
 
                 Console.WriteLine(store.SetEncrypted(true)
-                    ? $"The session is now encrypted with systemd-creds: {store.EncryptedFilePath}. Later logins are encrypted too. Each command takes about a second longer to start."
+                    ? $"The session is now encrypted with {Method}: {store.EncryptedFilePath}. Later logins are encrypted too.{(OperatingSystem.IsLinux() ? " Each command takes about a second longer to start." : string.Empty)}"
                     : "The session is already encrypted.");
                 return 0;
 
@@ -49,8 +49,13 @@ internal static class SessionCommand
         }
     }
 
+    /// <summary>What encrypts the session on this OS (see <c>SessionProtectors</c>).</summary>
+    private static string Method => OperatingSystem.IsWindows() ? "Windows DPAPI" : "systemd-creds";
+
+    private static string MethodHelp => OperatingSystem.IsWindows() ? "Windows DPAPI, the default" : "systemd-creds, systemd 256+";
+
     /// <summary>One line for <c>session status</c> and <c>whoami</c>.</summary>
     public static string Describe(SessionStore store) => store.IsEncrypted
-        ? $"Encrypted with systemd-creds, readable only on this computer by this user: {store.EncryptedFilePath}"
+        ? $"Encrypted with {Method}, readable only on this computer by this user: {store.EncryptedFilePath}"
         : $"Plain file, readable only by you (encrypt it with '{AppInfo.CommandName} session encrypt'): {store.FilePath}";
 }

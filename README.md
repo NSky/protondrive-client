@@ -319,6 +319,7 @@ refreshing again.
 
 Requests carry `x-pm-appversion: external-drive-nsky_protondrive@<version>-stable`, as required by
 Proton's [third-party usage guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects).
+The `User-Agent` is `protondrive/<version> (<os>; <architecture>)`, for example `protondrive/0.4.0 (linux; x64)`.
 
 ## Disclaimer
 

@@ -6,7 +6,8 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>
 /// Persists the session in a file readable only by the current user: plain JSON (<c>session.json</c>), or encrypted
-/// with systemd-creds (<c>session.cred</c>) once the user turned that on with <c>protondrive session encrypt</c>.
+/// (<c>session.cred</c>): with systemd-creds once the user turned that on with <c>protondrive session encrypt</c>, and
+/// with DPAPI by default on Windows (see <see cref="ISessionProtector.EncryptsByDefault"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +18,9 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 /// <para>
 /// Whether <c>session.cred</c> exists is the setting: while it does, every save is encrypted and a leftover
 /// <c>session.json</c> is removed. Logging out leaves it empty rather than deleting it, so the next login is
-/// encrypted too. Decrypting is slow (about 1.5 seconds), so the decrypted contents are kept in memory and reused
+/// encrypted too. Where encryption is the default, the plain file is the setting the other way round: logging out
+/// or turning encryption off leaves an empty <c>session.json</c>, and only with neither file is the default used.
+/// Decrypting with systemd-creds is slow (about 1.5 seconds), so the decrypted contents are kept in memory and reused
 /// while the encrypted file is unchanged (compared by hash: every encryption gives different bytes).
 /// </para>
 /// </remarks>
@@ -27,7 +30,7 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
 
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(60);
 
-    private readonly ISessionProtector _protector = protector ?? SystemdCredentialProtector.Instance;
+    private readonly ISessionProtector _protector = protector ?? SessionProtectors.ForThisOS();
 
     private (byte[] CiphertextHash, byte[] Plaintext)? _decrypted;
 
@@ -38,7 +41,7 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
     private string LockPath { get; } = Path.Combine(directory, "session.lock");
 
     /// <summary>Whether sessions are saved encrypted (<c>session.cred</c>).</summary>
-    public bool IsEncrypted => File.Exists(EncryptedFilePath);
+    public bool IsEncrypted => File.Exists(EncryptedFilePath) || (_protector.EncryptsByDefault && !File.Exists(FilePath));
 
     public FileLock AcquireLock() => FileLock.Acquire(LockPath, LockTimeout);
 
@@ -74,11 +77,15 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
     {
         using (AcquireLock())
         {
-            var existed = File.Exists(FilePath) || HasEncryptedSession();
-            File.Delete(FilePath);
+            var existed = HasPlainSession() || HasEncryptedSession();
             if (IsEncrypted)
             {
+                File.Delete(FilePath);
                 WriteAtomically(EncryptedFilePath, []);
+            }
+            else
+            {
+                DeletePlainSession();
             }
 
             _decrypted = null;
@@ -120,6 +127,10 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
                 {
                     WriteAtomically(FilePath, Serialize(session));
                 }
+                else
+                {
+                    DeletePlainSession();
+                }
 
                 File.Delete(EncryptedFilePath);
                 _decrypted = null;
@@ -134,6 +145,11 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
     {
         if (IsEncrypted)
         {
+            if (!File.Exists(EncryptedFilePath))
+            {
+                return null;
+            }
+
             var ciphertext = File.ReadAllBytes(EncryptedFilePath);
             if (ciphertext.Length == 0)
             {
@@ -151,7 +167,7 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
             return Deserialize(cached.Plaintext);
         }
 
-        if (!File.Exists(FilePath))
+        if (!HasPlainSession())
         {
             return null;
         }
@@ -196,6 +212,21 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
     }
 
     private bool HasEncryptedSession() => new FileInfo(EncryptedFilePath) is { Exists: true, Length: > 0 };
+
+    private bool HasPlainSession() => new FileInfo(FilePath) is { Exists: true, Length: > 0 };
+
+    /// <summary>Where encryption is the default, an empty plain file keeps it turned off.</summary>
+    private void DeletePlainSession()
+    {
+        if (_protector.EncryptsByDefault)
+        {
+            WriteAtomically(FilePath, []);
+        }
+        else
+        {
+            File.Delete(FilePath);
+        }
+    }
 
     private static byte[] Serialize(StoredSession session) => JsonSerializer.SerializeToUtf8Bytes(session, StoredSessionJsonContext.Default.StoredSession);
 

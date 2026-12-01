@@ -3,7 +3,7 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.1] - Unreleased
+## [0.4.0] - Unreleased
 
 ### Fixed
 
@@ -11,6 +11,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
   exFAT or NTFS drive), `Notes.txt` and `notes.txt` on Proton Drive could end up as one local file. Every pass now
   checks how the local file system compares names, leaves such items unchanged on both sides with a warning, and
   syncs a rename that only changes case as a rename.
+
+### Changed
+
+- **The `User-Agent` names the OS and architecture,** such as `protondrive/0.4.0 (linux; x64)`, instead of
+  `(Unix)`.
 
 ## [0.3.0] - 2026-11-30
 

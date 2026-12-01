@@ -37,40 +37,53 @@ public sealed record ProtonDriveOptions
     public string AttentionDirectory => Path.Combine(StateDirectory, "attention");
 
     /// <summary>
-    /// Options for an app that keeps its data in the current user's usual folders, named <paramref name="folderName"/>:
-    /// <c>~/.config/{folderName}</c> and <c>$XDG_STATE_HOME/{folderName}</c> (by default
-    /// <c>~/.local/state/{folderName}</c>) on Linux. With <c>protondrive</c>, the app shares the command-line client's
-    /// login and synced folders.
+    /// Options for an app that keeps its data in the current user's usual folders, named <paramref name="folderName"/>.
+    /// With <c>protondrive</c>, the app shares the command-line client's login and synced folders.
     /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><b>Linux:</b> <c>$XDG_CONFIG_HOME/{folderName}</c> (by default <c>~/.config/{folderName}</c>) and
+    /// <c>$XDG_STATE_HOME/{folderName}</c> (by default <c>~/.local/state/{folderName}</c>).</item>
+    /// <item><b>Windows:</b> <c>%LOCALAPPDATA%\{folderName}</c> and <c>%LOCALAPPDATA%\{folderName}\state</c>. Not the
+    /// roaming <c>%APPDATA%</c>: the login and the local paths of synced folders belong to this computer.</item>
+    /// <item><b>macOS:</b> <c>~/Library/Application Support/{folderName}</c> and the <c>state</c> folder in it.</item>
+    /// </list>
+    /// </remarks>
     public static ProtonDriveOptions ForUser(string folderName, string appVersion, string userAgent)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
+        var (config, state) = GetUserDirectories(folderName);
         return new()
         {
-            ConfigDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
-                folderName),
-            StateDirectory = GetStateDirectory(folderName),
+            ConfigDirectory = config,
+            StateDirectory = state,
             AppVersion = appVersion,
             UserAgent = userAgent,
         };
     }
 
-    private static string GetStateDirectory(string folderName)
+    private static (string Config, string State) GetUserDirectories(string folderName)
     {
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
         {
+            // .NET's ApplicationData follows $XDG_CONFIG_HOME here.
+            var config = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                folderName);
+
             var xdgState = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-            var root = !string.IsNullOrEmpty(xdgState) && Path.IsPathRooted(xdgState)
+            var stateRoot = !string.IsNullOrEmpty(xdgState) && Path.IsPathRooted(xdgState)
                 ? xdgState
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
 
-            return Path.Combine(root, folderName);
+            return (config, Path.Combine(stateRoot, folderName));
         }
 
-        return Path.Combine(
+        // %LOCALAPPDATA% on Windows, ~/Library/Application Support on macOS.
+        var root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-            folderName,
-            "state");
+            folderName);
+
+        return (root, Path.Combine(root, "state"));
     }
 }

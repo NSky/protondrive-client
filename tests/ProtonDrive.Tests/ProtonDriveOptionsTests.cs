@@ -20,15 +20,27 @@ public sealed class ProtonDriveOptionsTests : IDisposable
 
         Assert.Equal("my-app", Path.GetFileName(options.ConfigDirectory));
 
-        // Linux: $XDG_STATE_HOME/my-app. Elsewhere: <local application data>/my-app/state.
+        // Linux: ~/.config/my-app and $XDG_STATE_HOME/my-app. Elsewhere: <local application data>/my-app and its
+        // state folder; on Windows never the roaming %APPDATA%.
         if (OperatingSystem.IsLinux())
         {
             Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
         }
         else
         {
-            Assert.Equal("state", Path.GetFileName(options.StateDirectory));
-            Assert.Equal("my-app", Path.GetFileName(Path.GetDirectoryName(options.StateDirectory)));
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Assert.Equal(Path.Join(local, "my-app"), options.ConfigDirectory);
+            Assert.Equal(Path.Join(local, "my-app", "state"), options.StateDirectory);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.False(options.ConfigDirectory.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.EndsWith(Path.Join("Library", "Application Support", "my-app"), options.ConfigDirectory, StringComparison.Ordinal);
         }
 
         Assert.NotEqual(options.ConfigDirectory, options.StateDirectory);
