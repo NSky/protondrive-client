@@ -20,13 +20,13 @@ folders and built-in MCP server for AI assistants.
 - [What it is, and what it isn't](#what-it-is-and-what-it-isnt)
 - [Features](#features)
 - [Install](#install)
-  - [Background sync for each user](#background-sync-for-each-user)
   - [Install details](#install-details)
+- [Sync](#sync)
+  - [Running it in the background](#running-it-in-the-background)
+  - [How sync works](#how-sync-works)
 - [Building from source](#building-from-source)
 - [Commands](#commands)
 - [AI assistants (MCP)](#ai-assistants-mcp)
-- [Sync](#sync)
-  - [Running it in the background](#running-it-in-the-background)
 - [Where data is stored](#where-data-is-stored)
 - [Application identification](#application-identification)
 - [Disclaimer](#disclaimer)
@@ -97,43 +97,10 @@ make                  # as your user
 sudo make install     # PREFIX=/usr/local by default; DESTDIR is supported for packaging
 ```
 
-### Background sync for each user
-
-Each user who wants their folders kept in sync without a terminal open runs, as themselves (not with sudo):
-
-```bash
-protondrive login
-protondrive sync add ~/Proton /Backup/Laptop
-protondrive service enable            # continuous sync; or: protondrive service enable --timer (every 15 min)
-protondrive service status
-```
-
-`service enable` enables a systemd **user** service, so each user runs their own instance under their own
-account, independently of other users. It also enables *linger* for the user (`loginctl enable-linger`), so
-the service starts at boot and keeps running after the user logs out. If the system does not allow users to do that,
-`service enable` prints the command an administrator can run (`sudo loginctl enable-linger <user>`).
-
-`protondrive service disable` stops it. Logs: `journalctl --user -u protondrive-sync-watch`.
-
-**Updating.** Install the new version the same way (`sudo ./install.sh`, `sudo make install` or the package
-manager); there is nothing to do per user. A running watch service notices the new program within a minute and
-restarts on it, but only once no sync pass is running, so an upload or download in progress is never cut off. The
-timer mode starts the new version at its next pass anyway. A `sync --watch` started in a terminal only prints that a
-new version was installed. Services started by a version older than 0.2.7 do not do this yet: restart them once with
-`protondrive service enable`.
-
 ### Install details
 
 **protondrive-client** is installed system-wide, so every user on the machine can use it. Each user then signs in
 and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
-
-The release archives and packages are self-contained: no .NET runtime or other packages are needed. They work on
-x86-64 and ARM64 Linux distributions with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+,
-RHEL/Rocky/Alma 9+, openSUSE Leap 15.6+/Tumbleweed, Arch, and others). Alpine and other musl-based distributions
-are not supported.
-
-The packages are not in a package repository yet, so updates are not automatic: install the next release's package
-the same way.
 
 What goes where (with the default prefix `/usr/local`; the packages install into `/usr`):
 
@@ -145,10 +112,71 @@ What goes where (with the default prefix `/usr/local`; the packages install into
 | README, command and sync reference, license | `/usr/local/share/doc/protondrive/`, `/usr/local/share/licenses/protondrive/` |
 | Login message about sync problems | `/etc/profile.d/protondrive.sh` (`SYSCONFDIR`, `--sysconfdir`) |
 
+To update, install the new version the same way (the package, `sudo ./install.sh` or `sudo make install`); there
+is nothing to do for each user.
+
 To remove it: `sudo apt remove nsky-protondrive-client` or `sudo dnf remove nsky-protondrive-client` for the
 packages, `sudo ./install.sh --uninstall` from the release folder, or `sudo make uninstall`. Users' settings and
 sync state in their home folders are left in place. Users who enabled background sync should first run
 `protondrive service disable`.
+
+## Sync
+
+Choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
+
+```bash
+protondrive login
+protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Proton Drive folder; creates either if missing
+protondrive sync --dry-run                     # show what the first sync would do
+protondrive sync                               # one pass over all synced folders
+```
+
+### Running it in the background
+
+To keep your folders in sync without a terminal open, run it as your own systemd user service. It keeps going after
+you log out and starts again at boot. There are two modes; enabling one turns the other off.
+
+**Watch mode, the best choice for most users.** It syncs continuously: local changes within seconds, changes in
+Proton Drive within about 30 seconds.
+
+```bash
+protondrive service enable
+```
+
+**Timer mode.** One sync pass every 15 minutes, and nothing running in between. Use it when a short delay doesn't
+matter and you'd rather not have a program running all the time.
+
+```bash
+protondrive service enable --timer
+```
+
+To check on it, see its logs, or stop it:
+
+```bash
+protondrive service status
+journalctl --user -u protondrive-sync-watch     # timer mode: -u protondrive-sync
+protondrive service disable
+```
+
+To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
+
+Good to know:
+
+- Each user runs their own service under their own account, independently of other users. `service enable` also
+  enables *linger* for you (`loginctl enable-linger`), which lets the service run while you are logged out. If the
+  system does not allow that, it prints the command an administrator can run (`sudo loginctl enable-linger <user>`).
+- A sync started by hand while the service runs is safe: two passes on the same folder never overlap.
+- If your Proton session ends, the watch service stops and stays stopped. Run `protondrive login`, then
+  `protondrive service enable` again.
+- After installing a new version there is nothing to do: the watch service restarts on it within a minute, once no
+  pass is running, and timer mode uses it at its next pass.
+- The units are `protondrive-sync-watch.service` (watch mode) and `protondrive-sync.timer` with
+  `protondrive-sync.service` (timer mode).
+
+### How sync works
+
+[SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
+keep both versions), the safety checks against accidents, and what is not synced.
 
 ## Building from source
 
@@ -224,34 +252,6 @@ Safeguards, each of which only takes power away:
   items to the Proton Drive trash, and is marked destructive so your client can ask you first.
 
 [MCP.md](docs/MCP.md) lists every tool and option, what reaches the model, and how to set up and check each client.
-
-## Sync
-
-```bash
-protondrive sync add ~/Proton /Backup/Laptop   # creates either folder if missing
-protondrive sync --dry-run                     # show what the first sync would do
-protondrive sync                               # one pass over all synced folders
-protondrive sync --watch                       # keep syncing until stopped
-```
-
-### Running it in the background
-
-`protondrive service enable` runs the sync as your own systemd user service, also after you log out (see
-[Background sync for each user](#background-sync-for-each-user)). The installed units are:
-
-- `protondrive-sync-watch.service`: runs `sync --watch` continuously (the default).
-- `protondrive-sync.service` + `protondrive-sync.timer`: one pass every 15 minutes (`--timer`).
-
-Two passes on the same folder never overlap (a lock per folder), so a sync started by hand or from cron while the
-service runs is safe. If the Proton session ends, the watch service exits with code 3 and stays stopped; run
-`protondrive login`, then `protondrive service enable` again. When a new version is installed, the watch service
-restarts on it once no pass is running (if the restart cannot be requested, it exits with code 75, which the unit
-treats as a clean exit, and systemd starts it again).
-
-### How sync works
-
-[SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
-keep both versions), the safety checks against accidents, and what is not synced.
 
 ## Where data is stored
 
