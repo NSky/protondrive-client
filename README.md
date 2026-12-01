@@ -21,6 +21,7 @@ folders and built-in MCP server for AI assistants.
 - [Features](#features)
 - [Install](#install)
   - [Install details](#install-details)
+  - [Uninstall](#uninstall)
 - [Sync](#sync)
   - [Running it in the background](#running-it-in-the-background)
   - [How sync works](#how-sync-works)
@@ -115,10 +116,26 @@ What goes where (with the default prefix `/usr/local`; the packages install into
 To update, install the new version the same way (the package, `sudo ./install.sh` or `sudo make install`); there
 is nothing to do for each user.
 
-To remove it: `sudo apt remove nsky-protondrive-client` or `sudo dnf remove nsky-protondrive-client` for the
-packages, `sudo ./install.sh --uninstall` from the release folder, or `sudo make uninstall`. Users' settings and
-sync state in their home folders are left in place. Users who enabled background sync should first run
-`protondrive service disable`.
+### Uninstall
+
+First, each user who used it stops background sync and signs out, as themselves:
+
+```bash
+protondrive service disable     # if background sync was enabled
+protondrive logout              # ends the session on Proton's servers and deletes the saved login
+```
+
+Then remove the program the way it was installed:
+
+```bash
+sudo apt remove nsky-protondrive-client     # .deb package
+sudo dnf remove nsky-protondrive-client     # .rpm package (openSUSE: sudo zypper remove ...)
+yay -R nsky-protondrive-client-bin          # AUR (or: sudo pacman -R nsky-protondrive-client-bin)
+sudo ./install.sh --uninstall               # release archive, from its folder
+sudo make uninstall                         # from source
+```
+
+Users' logins, settings and sync state in their home folders are left in place, and synced files are never touched.
 
 ## Sync
 
@@ -130,6 +147,18 @@ protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Pr
 protondrive sync --dry-run                     # show what the first sync would do
 protondrive sync                               # one pass over all synced folders
 ```
+
+> [!WARNING]
+> Sync keeps you signed in, and anyone who gets a copy of the saved login (`~/.config/protondrive/session.json`)
+> can reach and decrypt your files until you run `protondrive logout`. To be on the safer side, encrypt it: a copy
+> is then useless on another computer or to another user. It needs systemd 256 or newer, and background sync keeps
+> working, also after a reboot:
+>
+> ```bash
+> protondrive session encrypt
+> ```
+>
+> See [Where data is stored](#where-data-is-stored) for what this protects and what it doesn't.
 
 ### Running it in the background
 
@@ -150,11 +179,16 @@ matter and you'd rather not have a program running all the time.
 protondrive service enable --timer
 ```
 
-To check on it, see its logs, or stop it:
+To check on it, or see its logs:
 
 ```bash
 protondrive service status
 journalctl --user -u protondrive-sync-watch     # timer mode: -u protondrive-sync
+```
+
+To stop it (either mode):
+
+```bash
 protondrive service disable
 ```
 
@@ -168,10 +202,6 @@ Good to know:
 - A sync started by hand while the service runs is safe: two passes on the same folder never overlap.
 - If your Proton session ends, the watch service stops and stays stopped. Run `protondrive login`, then
   `protondrive service enable` again.
-- After installing a new version there is nothing to do: the watch service restarts on it within a minute, once no
-  pass is running, and timer mode uses it at its next pass.
-- The units are `protondrive-sync-watch.service` (watch mode) and `protondrive-sync.timer` with
-  `protondrive-sync.service` (timer mode).
 
 ### How sync works
 
