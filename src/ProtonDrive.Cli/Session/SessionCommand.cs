@@ -55,7 +55,11 @@ internal static class SessionCommand
     private static string MethodHelp => OperatingSystem.IsWindows() ? "Windows DPAPI, the default" : "systemd-creds, systemd 256+";
 
     /// <summary>One line for <c>session status</c> and <c>whoami</c>.</summary>
-    public static string Describe(SessionStore store) => store.IsEncrypted
-        ? $"Encrypted with {Method}, readable only on this computer by this user: {store.EncryptedFilePath}"
-        : $"Plain file, readable only by you (encrypt it with '{AppInfo.CommandName} session encrypt'): {store.FilePath}";
+    public static string Describe(SessionStore store) => (store.HasSavedSession, store.IsEncrypted) switch
+    {
+        (true, true) => $"Encrypted with {Method}, readable only on this computer by this user: {store.EncryptedFilePath}",
+        (true, false) => $"Plain file, readable only by you (encrypt it with '{AppInfo.CommandName} session encrypt'): {store.FilePath}",
+        (false, true) => $"No saved login. Logging in saves it encrypted with {Method}, readable only on this computer by this user: {store.EncryptedFilePath}",
+        (false, false) => $"No saved login. Logging in saves it as a plain file readable only by you: {store.FilePath}",
+    };
 }

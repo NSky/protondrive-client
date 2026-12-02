@@ -40,6 +40,9 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
 
     private string LockPath { get; } = Path.Combine(directory, "session.lock");
 
+    /// <summary>Whether a login is saved, plain or encrypted. Logging out leaves an empty file, which is no login.</summary>
+    public bool HasSavedSession => HasPlainSession() || HasEncryptedSession();
+
     /// <summary>Whether sessions are saved encrypted (<c>session.cred</c>).</summary>
     public bool IsEncrypted => File.Exists(EncryptedFilePath) || (_protector.EncryptsByDefault && !File.Exists(FilePath));
 

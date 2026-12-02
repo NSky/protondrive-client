@@ -19,6 +19,9 @@ All notable changes to protondrive-client are listed here, newest first. The for
   checks how the local file system compares names, leaves such items unchanged on both sides with a warning, and
   syncs a rename that only changes case as a rename.
 
+- **`session status` says when no login is saved,** and where the next one goes, instead of describing a file that
+  does not exist.
+
 ### Changed
 
 - **The `User-Agent` names the OS and architecture,** such as `protondrive/0.4.0 (linux; x64)`, instead of

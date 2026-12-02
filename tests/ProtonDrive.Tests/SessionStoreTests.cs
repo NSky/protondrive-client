@@ -98,6 +98,24 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal("refresh-1", NewStore().Load()!.RefreshToken);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_saved_login_is_seen_until_logout_whether_encrypted_or_not(bool encryptsByDefault)
+    {
+        _protector.EncryptsByDefault = encryptsByDefault;
+        var store = NewStore();
+        Assert.False(store.HasSavedSession);
+        Assert.Equal(encryptsByDefault, store.IsEncrypted);
+
+        store.Save(NewSession("refresh-0"));
+        Assert.True(NewStore().HasSavedSession);
+
+        store.Delete();
+        Assert.False(NewStore().HasSavedSession);
+        Assert.Equal(encryptsByDefault, NewStore().IsEncrypted);
+    }
+
     [Fact]
     public void A_failed_encryption_leaves_the_plain_session_in_place()
     {
