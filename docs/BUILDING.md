@@ -72,6 +72,7 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 | `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
 | `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |
 | `make portable RID=<rid>` | Build the Windows or macOS archive `artifacts/protondrive-<version>-<rid>.zip` (`win-x64`, `win-arm64`) or `.tar.gz` (`osx-x64`, `osx-arm64`): the program, its two native libraries, README, docs and LICENSE. It cross-builds from Linux; the SDK signs the macOS program ad hoc, as Apple Silicon requires (needs `zip` for Windows) |
+| `make npm` | After `make` or `make portable` for the same `RID`, pack the npm packages into `artifacts/npm/`: `@nskylabs/protondrive-cli-<rid>` (the program and its native libraries) and `@nskylabs/protondrive-cli` (the `protondrive` command, `packaging/npm/protondrive.js`, which starts the platform package npm installed). `NPM_NAME=` changes the name. Needs Node.js |
 | `make test` | Run the unit tests (sync planner, session refresh) |
 
 ## Tests
@@ -116,7 +117,20 @@ git tag v0.4.0-rc.1
 git push origin v0.4.0-rc.1
 ```
 
-`make dist`, `make packages` and `make portable` take the same `VERSION=0.4.0-rc.1` to build one locally.
+`make dist`, `make packages`, `make portable` and `make npm` take the same `VERSION=0.4.0-rc.1` to build one locally.
+
+**npm.** Each platform's build job also packs the npm packages (`make npm`), and the smoke tests install them from
+those files with `npm install --offline` and check that `protondrive` runs and passes on its exit code. After the
+GitHub release, the `npm` job publishes the six platform packages `@nskylabs/protondrive-cli-<rid>`, then
+`@nskylabs/protondrive-cli`, which lists them as `optionalDependencies`: npm installs only the one whose `os`, `cpu` and
+`libc` match. Each is published with provenance. A release goes to the `latest` dist-tag, a pre-release to `next`
+(`npm install @nskylabs/protondrive-cli@next`). A version already on npm is skipped, so a failed job can be re-run. It publishes with npm's **trusted publishing**: on npmjs.com, each of the seven packages has this repository and
+`release.yml` as its trusted publisher (package **Settings**, **Trusted Publisher**, GitHub Actions), and npm accepts
+the workflow run's GitHub identity, with no secret. A package can name a trusted publisher only once it exists, so
+the first versions were published with the repository secret `NPM_TOKEN`, a token that can publish to the
+`@nskylabs` scope. npm uses the token while the secret is set; delete the secret, and the token on npmjs.com, once
+every package has its trusted publisher. npm revokes tokens that publish without two-factor authentication in
+January 2027 anyway.
 
 After publishing the release, the workflow updates the AUR package
 [`nsky-protondrive-client-bin`](https://aur.archlinux.org/packages/nsky-protondrive-client-bin) with

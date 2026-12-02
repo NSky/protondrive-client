@@ -6,6 +6,7 @@
 #   make dist                 build the release archive artifacts/protondrive-<version>-<rid>.tar.gz
 #   make packages             after "make", also build the .deb and .rpm into artifacts/ (needs nfpm)
 #   make portable RID=<rid>   build the Windows (.zip) or macOS (.tar.gz) archive: win-x64, win-arm64, osx-x64, osx-arm64
+#   make npm                  after "make" or "make portable", pack the npm packages into artifacts/npm/ (needs Node.js)
 #   make test                 run the unit tests
 #
 # Building needs the .NET 10 SDK and the NUGET_GITHUB_USER / NUGET_GITHUB_TOKEN variables (see README).
@@ -18,6 +19,10 @@ DESTDIR       ?=
 CONFIGURATION ?= Release
 DOTNET        ?= dotnet
 NFPM          ?= nfpm
+NODE          ?= node
+NPM           ?= npm
+# The npm package; each platform's program is published as <name>-<rid> (@nskylabs/protondrive-cli-linux-x64).
+NPM_NAME      ?= @nskylabs/protondrive-cli
 
 ARCH    := $(shell uname -m)
 RID     ?= $(if $(filter x86_64 amd64,$(ARCH)),linux-x64,$(if $(filter aarch64 arm64,$(ARCH)),linux-arm64,unsupported-$(ARCH)))
@@ -29,7 +34,7 @@ STAGE   := artifacts/$(NAME)
 PKGROOT := artifacts/pkgroot
 NFPM_ARCH := $(if $(filter linux-x64,$(RID)),amd64,$(if $(filter linux-arm64,$(RID)),arm64,unsupported))
 
-.PHONY: all publish install uninstall dist packages portable test clean
+.PHONY: all publish install uninstall dist packages portable npm test clean
 
 all: publish
 
@@ -93,6 +98,20 @@ portable:
 		win-*) cd artifacts && zip -qr $(NAME).zip $(NAME) && echo "Created artifacts/$(NAME).zip" ;; \
 		*) tar -C artifacts -czf artifacts/$(NAME).tar.gz $(NAME) && echo "Created artifacts/$(NAME).tar.gz" ;; \
 	esac
+
+# The npm packages for this RID: <name>-<rid> with the program and its native libraries, and <name> itself, the
+# "protondrive" command that starts it (the same for every RID). Like "packages", this does not build: run "make"
+# (Linux) or "make portable" first.
+NPM_OUT     := artifacts/npm
+NPM_PROGRAM := $(if $(filter linux-%,$(RID)),$(STAGE)/protondrive,$(STAGE))
+npm:
+	@test -f $(NPM_PROGRAM)/protondrive -o -f $(NPM_PROGRAM)/protondrive.exe || { echo "Nothing built for $(RID) yet: run 'make' or 'make portable' first." >&2; exit 1; }
+	mkdir -p $(NPM_OUT)
+	cd "$$($(NODE) packaging/npm/stage.mjs platform $(NPM_NAME) $(VERSION) $(RID) $(NPM_PROGRAM) $(NPM_OUT))" && \
+		$(NPM) pack --silent --pack-destination "$(CURDIR)/$(NPM_OUT)"
+	cd "$$($(NODE) packaging/npm/stage.mjs main $(NPM_NAME) $(VERSION) $(NPM_OUT))" && \
+		$(NPM) pack --silent --pack-destination "$(CURDIR)/$(NPM_OUT)"
+	@ls -l $(NPM_OUT)/*.tgz
 
 test:
 	$(DOTNET) run --project tests/ProtonDrive.Tests

@@ -82,7 +82,7 @@ internal static class ServiceCommand
         Systemctl("daemon-reload");
         if (Run("systemctl", "--user", "cat", unit).ExitCode != 0)
         {
-            throw new ServiceException($"The systemd unit {unit} is not installed. Install protondrive with 'sudo make install' or the release's install.sh.");
+            throw new ServiceException(UnitMissingMessage(unit, Environment.ProcessPath));
         }
 
         // Only one mode at a time: the timer and the watch service would do the same work.
@@ -102,6 +102,18 @@ internal static class ServiceCommand
 
         Console.WriteLine($"Status: '{AppInfo.CommandName} service status'. Log: journalctl --user -u {(useTimer ? TimerServiceUnit : WatchUnit)} -f");
         return 0;
+    }
+
+    /// <summary>Why <paramref name="unit"/> is missing: an npm install never has the units, other installs should.</summary>
+    internal static string UnitMissingMessage(string unit, string? programPath)
+    {
+        var fromNpm = programPath is not null
+            && programPath.Replace('\\', '/').Contains("/node_modules/", StringComparison.Ordinal);
+
+        return fromNpm
+            ? $"The systemd unit {unit} is not installed: the npm package does not include the background service. " +
+              "For background sync, install protondrive from the release's install.sh, .deb or .rpm, or the AUR."
+            : $"The systemd unit {unit} is not installed. Install protondrive with 'sudo make install' or the release's install.sh.";
     }
 
     private static int Disable()

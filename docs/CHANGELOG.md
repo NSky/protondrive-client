@@ -12,6 +12,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
   server work; there is no background service yet. On Windows the saved login is encrypted with DPAPI by default.
   The files are not signed by a publisher, so SmartScreen and Gatekeeper warn about them.
 
+- **Install with npm on Linux, Windows and macOS:** `npm install -g @nskylabs/protondrive-cli`, or
+  `npx -y @nskylabs/protondrive-cli mcp` in an MCP client's settings. npm installs only the program for your platform, the
+  same self-contained build as the archives; Node.js only starts it. It has no background service: on Linux,
+  `protondrive service enable` says to install from the archive or a package for that.
+
 ### Fixed
 
 - **Sync no longer mixes up names that differ only in letter case.** On a local folder that ignores case (a FAT,
