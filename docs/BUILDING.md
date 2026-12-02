@@ -71,6 +71,7 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 | `sudo make install` / `sudo make uninstall` | Install or remove it system-wide (`PREFIX`, `DESTDIR`) |
 | `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
 | `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |
+| `make portable RID=<rid>` | Build the Windows or macOS archive `artifacts/protondrive-<version>-<rid>.zip` (`win-x64`, `win-arm64`) or `.tar.gz` (`osx-x64`, `osx-arm64`): the program, its two native libraries, README, docs and LICENSE. It cross-builds from Linux; the SDK signs the macOS program ad hoc, as Apple Silicon requires (needs `zip` for Windows) |
 | `make test` | Run the unit tests (sync planner, session refresh) |
 
 ## Releases
@@ -78,7 +79,9 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
 `.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
 installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
-container), and publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
+container). It also cross-builds the Windows and macOS archives on Ubuntu (`make portable`) and smoke-tests each on
+its own runner (Windows x64 and ARM64, macOS Intel and Apple Silicon: the macOS signatures, `version`, `help` and
+`session status`). It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).
 

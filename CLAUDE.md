@@ -20,6 +20,7 @@ dotnet run --project tests/ProtonDrive.Tests -- -class "*SyncPlannerTests"   # o
 dotnet run --project tests/ProtonDrive.Tests -- -method "*SomeTestName"      # one test
 make                                                  # self-contained single-file release into artifacts/
 make dist                                             # also the release .tar.gz
+make portable RID=win-x64                             # Windows (.zip) or macOS (.tar.gz) archive, cross-built
 ```
 
 Each test project is an xunit v3 executable, so it runs with `dotnet run` and takes xunit's own filter flags.
@@ -155,7 +156,8 @@ Exit codes the units rely on:
   (all installed with the README) and building, packages, releases and projects in `docs/BUILDING.md`. The other docs are in `docs/` too
   (`CHANGELOG.md`, `SECURITY-REVIEW.md`); `CLAUDE.md` stays at the root, where Claude Code reads it. Update them along with behaviour changes.
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it builds and tests linux-x64 and linux-arm64,
-  builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), publishes the GitHub release,
+  builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), cross-builds the Windows and macOS
+  archives (`make portable`) and smoke-tests them on their own runners, publishes the GitHub release,
   and updates the AUR package via `packaging/aur/update-aur.sh`.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the
   `Proton.Cryptography` package on the same feed. It runs weekly and publishes the next patch version when upstream

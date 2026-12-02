@@ -60,7 +60,7 @@ folders and built-in MCP server for AI assistants.
 | **AI assistants** (MCP server) | ❌ | ✅ |
 | **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
 | **Saved login encrypted** | ✅ | ✅ |
-| **Windows and macOS** | ✅ | ❌ |
+| **Windows and macOS** | ✅ | Preview: commands and MCP, no background service |
 | **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install
@@ -89,6 +89,18 @@ against `SHA256SUMS`):
 ```bash
 tar -xzf protondrive-0.2.0-linux-x64.tar.gz
 sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --prefix /usr is also possible
+```
+
+**On Windows and macOS (preview)**, download `protondrive-<version>-win-x64.zip` (or `-win-arm64.zip`) or
+`protondrive-<version>-osx-arm64.tar.gz` (Apple Silicon; `-osx-x64.tar.gz` for Intel Macs), check it against
+`SHA256SUMS`, unpack it anywhere and add that folder to your `PATH`. The commands and the MCP server work, and the
+saved login is encrypted with DPAPI by default on Windows. `sync --watch` runs only while its terminal is open:
+there is no background service, automatic start or desktop notification yet. The files are not signed by a
+publisher, so Windows SmartScreen warns on first run ("More info", then "Run anyway"), and macOS refuses a
+downloaded copy until you clear its quarantine flag:
+
+```bash
+xattr -dr com.apple.quarantine protondrive-0.4.0-osx-arm64
 ```
 
 **From source** (needs the prerequisites in [BUILDING.md](docs/BUILDING.md)):
@@ -292,6 +304,11 @@ Safeguards, each of which only takes power away:
 | Synced folder pairs | `~/.config/protondrive/sync.json` |
 | Sync state databases and locks | `~/.local/state/protondrive/sync/` (`$XDG_STATE_HOME`) |
 | Downloads in progress, local trash | `<synced folder>/.protondrive/` |
+
+On Windows the first two are in `%LOCALAPPDATA%\protondrive\` and the sync state in its `state\sync\` subfolder;
+on macOS in `~/Library/Application Support/protondrive/` and its `state/sync/`. On Windows the session is
+`session.cred`, encrypted with DPAPI (bound to your Windows user) unless you turn that off with
+`protondrive session decrypt`.
 
 Your password itself is never stored. The session file, however, is as good as a login: its tokens give access
 to the account, and the key passphrases decrypt your files. Keep `~/.config/protondrive` out of backups and dotfile

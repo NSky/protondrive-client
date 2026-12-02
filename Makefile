@@ -5,6 +5,7 @@
 #   sudo make uninstall       remove it again
 #   make dist                 build the release archive artifacts/protondrive-<version>-<rid>.tar.gz
 #   make packages             after "make", also build the .deb and .rpm into artifacts/ (needs nfpm)
+#   make portable RID=<rid>   build the Windows (.zip) or macOS (.tar.gz) archive: win-x64, win-arm64, osx-x64, osx-arm64
 #   make test                 run the unit tests
 #
 # Building needs the .NET 10 SDK and the NUGET_GITHUB_USER / NUGET_GITHUB_TOKEN variables (see README).
@@ -26,7 +27,7 @@ STAGE   := artifacts/$(NAME)
 PKGROOT := artifacts/pkgroot
 NFPM_ARCH := $(if $(filter linux-x64,$(RID)),amd64,$(if $(filter linux-arm64,$(RID)),arm64,unsupported))
 
-.PHONY: all publish install uninstall dist packages test clean
+.PHONY: all publish install uninstall dist packages portable test clean
 
 all: publish
 
@@ -71,6 +72,25 @@ packages:
 		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager deb --target artifacts/
 	VERSION=$(VERSION) NFPM_ARCH=$(NFPM_ARCH) \
 		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager rpm --target artifacts/
+
+# Windows and macOS: the program and its two native libraries, README, LICENSE and the docs, in one folder packed as
+# artifacts/protondrive-<version>-<rid>.zip (Windows) or .tar.gz (macOS). There is no installer or background service
+# yet. It cross-builds from Linux: the SDK signs the macOS program ad hoc, which Apple Silicon requires, and the
+# native libraries come signed in their packages.
+portable:
+	@case "$(RID)" in win-x64|win-arm64|osx-x64|osx-arm64) ;; *) echo "Set RID=win-x64, win-arm64, osx-x64 or osx-arm64" >&2; exit 1;; esac
+	rm -rf $(STAGE) artifacts/$(NAME).zip artifacts/$(NAME).tar.gz
+	$(DOTNET) publish src/ProtonDrive.Cli -c $(CONFIGURATION) -r $(RID) --self-contained \
+		-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none \
+		-p:PublishReferencesDocumentationFiles=false -o $(STAGE)
+	install -m 644 README.md LICENSE $(STAGE)/
+	install -d $(STAGE)/docs
+	install -m 644 docs/COMMANDS.md docs/SYNC.md docs/MCP.md $(STAGE)/docs/
+	echo "$(VERSION)" > $(STAGE)/VERSION
+	case "$(RID)" in \
+		win-*) cd artifacts && zip -qr $(NAME).zip $(NAME) && echo "Created artifacts/$(NAME).zip" ;; \
+		*) tar -C artifacts -czf artifacts/$(NAME).tar.gz $(NAME) && echo "Created artifacts/$(NAME).tar.gz" ;; \
+	esac
 
 test:
 	$(DOTNET) run --project tests/ProtonDrive.Tests

@@ -5,6 +5,13 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ## [0.4.0] - Unreleased
 
+### Added
+
+- **Windows and macOS builds (preview).** Each release also has `protondrive-<version>-win-x64.zip`,
+  `-win-arm64.zip`, `-osx-x64.tar.gz` and `-osx-arm64.tar.gz`: unpack and run, no installer. The commands and the MCP
+  server work; there is no background service yet. On Windows the saved login is encrypted with DPAPI by default.
+  The files are not signed by a publisher, so SmartScreen and Gatekeeper warn about them.
+
 ### Fixed
 
 - **Sync no longer mixes up names that differ only in letter case.** On a local folder that ignores case (a FAT,
