@@ -73,7 +73,7 @@ The libraries take their folders and identity from `ProtonDriveOptions` (Core): 
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
 `ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
 Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
-The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux when the user turns it on,
+The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+ (a new login falls back to plain if encrypting fails),
 DPAPI on Windows by default (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
 only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.
 The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
@@ -135,7 +135,7 @@ Sync invariants worth preserving (`docs/SYNC.md` has the full rules):
 
 **Deployment model**: installed system-wide as root, but sync runs as per-user systemd **user** units (templates
 in `packaging/systemd/*.in`, installed by `packaging/install.sh` or `make install`; `ServiceCommand` only enables them). Per-user data lives in `~/.config/protondrive/`
-(`session.json`, or `session.cred` when encrypted with systemd-creds via `session encrypt`; `sync.json`) and
+(`session.json`, or `session.cred` when encrypted with systemd-creds, the default with systemd 256+; `sync.json`) and
 `~/.local/state/protondrive/sync/`. Several processes can share one session
 (they coordinate through `session.lock`).
 

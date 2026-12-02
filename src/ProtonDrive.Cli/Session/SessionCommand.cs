@@ -52,7 +52,7 @@ internal static class SessionCommand
     /// <summary>What encrypts the session on this OS (see <c>SessionProtectors</c>).</summary>
     private static string Method => OperatingSystem.IsWindows() ? "Windows DPAPI" : "systemd-creds";
 
-    private static string MethodHelp => OperatingSystem.IsWindows() ? "Windows DPAPI, the default" : "systemd-creds, systemd 256+";
+    private static string MethodHelp => OperatingSystem.IsWindows() ? "Windows DPAPI, the default" : "systemd-creds, the default with systemd 256+";
 
     /// <summary>One line for <c>session status</c> and <c>whoami</c>.</summary>
     public static string Describe(SessionStore store) => (store.HasSavedSession, store.IsEncrypted) switch

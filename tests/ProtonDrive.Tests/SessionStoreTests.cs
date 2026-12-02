@@ -158,6 +158,36 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void Where_encryption_is_the_default_but_fails_a_new_login_is_saved_plain()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.Fail = true;
+        var store = NewStore();
+
+        store.Save(NewSession("refresh-0"));
+
+        Assert.False(File.Exists(store.EncryptedFilePath));
+        Assert.False(NewStore().IsEncrypted);
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+
+        // Only the first save falls back: once encrypted, a failure is an error.
+        _protector.Fail = false;
+        Assert.True(store.SetEncrypted(true));
+        _protector.Fail = true;
+        Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-1")));
+        Assert.True(NewStore().IsEncrypted);
+    }
+
+    [Theory]
+    [InlineData("systemd 262 (262.2-1-arch)\n+PAM +AUDIT", 262)]
+    [InlineData("systemd 256 (256.7-1ubuntu1)", 256)]
+    [InlineData("systemd 249 (249.11-0ubuntu3.12)", 249)]
+    [InlineData("", 0)]
+    [InlineData("something else", 0)]
+    public void The_systemd_release_is_read_from_its_version_line(string output, int version) =>
+        Assert.Equal(version, SystemdCredentialProtector.ParseVersion(output));
+
+    [Fact]
     public void Where_encryption_is_the_default_turning_it_off_lasts_after_logout()
     {
         _protector.EncryptsByDefault = true;
@@ -187,6 +217,20 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Null(NewStore().Load());
         Assert.True(store.SetEncrypted(true));
         Assert.True(NewStore().IsEncrypted);
+    }
+
+    public static bool SystemdCredsIsTheDefault => SystemdCredentialProtector.Instance.EncryptsByDefault;
+
+    [Fact(Skip = "needs systemd-creds from systemd 256 or newer", SkipUnless = nameof(SystemdCredsIsTheDefault))]
+    public void With_systemd_256_or_newer_the_session_is_encrypted_with_systemd_creds_by_default()
+    {
+        var store = new SessionStore(_directory);
+        store.Save(NewSession("refresh-0"));
+
+        Assert.True(store.IsEncrypted);
+        Assert.False(File.Exists(store.FilePath));
+        Assert.DoesNotContain("refresh-0", File.ReadAllText(store.EncryptedFilePath));
+        Assert.Equal("refresh-0", new SessionStore(_directory).Load()!.RefreshToken);
     }
 
     [Fact(Skip = "Windows DPAPI", SkipUnless = nameof(IsWindows))]

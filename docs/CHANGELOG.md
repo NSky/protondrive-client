@@ -24,6 +24,10 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Changed
 
+- **New logins are encrypted with systemd-creds by default on Linux** with systemd 256 or newer, as they are with
+  DPAPI on Windows. Each command then takes about 1.5 seconds longer to start. A login saved as a plain file
+  before stays plain until `protondrive session encrypt`; `protondrive session decrypt` turns it off for later logins
+  too. If encrypting a new login fails, it is saved as a plain file.
 - **The `User-Agent` names the OS and architecture,** such as `protondrive/0.4.0 (linux; x64)`, instead of
   `(Unix)`.
 

@@ -13,8 +13,8 @@ internal sealed class SessionProtectionException(string message, Exception? inne
 internal interface ISessionProtector
 {
     /// <summary>
-    /// Sessions are saved encrypted unless the user turned encryption off: true where it needs no setup and costs
-    /// nothing (DPAPI on Windows). Elsewhere encryption is turned on by the user.
+    /// New logins are saved encrypted unless the user turned encryption off: true where it needs no setup (DPAPI on
+    /// Windows, systemd-creds where systemd 256 or newer is installed). Elsewhere encryption is turned on by the user.
     /// </summary>
     bool EncryptsByDefault => false;
 
@@ -82,7 +82,9 @@ internal sealed class DpapiProtector : ISessionProtector
 /// It works without a desktop session or keyring, so the background sync keeps running after logout and after a
 /// reboot. Other programs running as the same user can still ask systemd to decrypt it: this protects copies of the
 /// file (backups, a stolen disk, a pasted file), not the running account. Decrypting takes about 1.5 seconds,
-/// which is why <see cref="SessionStore"/> decrypts at most once per change of the file.
+/// which is why <see cref="SessionStore"/> decrypts at most once per change of the file. It is the default for new
+/// logins when <c>systemd-creds --version</c> reports systemd 256 or newer; if encrypting still fails then, the
+/// login is saved as a plain file (see <see cref="SessionStore"/>).
 /// </remarks>
 internal sealed class SystemdCredentialProtector : ISessionProtector
 {
@@ -91,11 +93,65 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>The first systemd release whose <c>systemd-creds</c> has <c>--user</c>.</summary>
+    private const int MinimumSystemdVersion = 256;
+
+    private readonly Lazy<bool> _available = new(IsAvailable);
+
     public static SystemdCredentialProtector Instance { get; } = new();
+
+    /// <summary>Checked once per process, and only when neither session file exists (a new login).</summary>
+    public bool EncryptsByDefault => _available.Value;
 
     public byte[] Protect(byte[] plaintext) => Run("encrypt", plaintext);
 
     public byte[] Unprotect(byte[] ciphertext) => Run("decrypt", ciphertext);
+
+    private static bool IsAvailable()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("systemd-creds", "--version")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                return false;
+            }
+
+            var output = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
+            {
+                process.Kill();
+                return false;
+            }
+
+            return process.ExitCode == 0 && ParseVersion(output.Result) >= MinimumSystemdVersion;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The release number in <c>systemd 262 (262.2-1-arch)</c>, the first line of <c>--version</c>.</summary>
+    internal static int ParseVersion(string versionOutput)
+    {
+        var words = versionOutput.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+        return words is ["systemd", var number, ..] && int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
+            ? version
+            : 0;
+    }
 
     private static byte[] Run(string verb, byte[] input)
     {

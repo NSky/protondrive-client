@@ -161,10 +161,11 @@ protondrive sync                               # one pass over all synced folder
 ```
 
 > [!WARNING]
-> Sync keeps you signed in, and anyone who gets a copy of the saved login (`~/.config/protondrive/session.json`)
-> can reach and decrypt your files until you run `protondrive logout`. To be on the safer side, encrypt it: a copy
-> is then useless on another computer or to another user. It needs systemd 256 or newer, and background sync keeps
-> working, also after a reboot:
+> Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you
+> run `protondrive logout`. With systemd 256 or newer it is encrypted by default (`~/.config/protondrive/session.cred`),
+> so a copy is useless on another computer or to another user, and background sync keeps working, also after a
+> reboot. `protondrive session status` shows how yours is stored; if it is a plain file (`session.json`, saved by an
+> older version), encrypt it:
 >
 > ```bash
 > protondrive session encrypt
@@ -315,13 +316,15 @@ to the account, and the key passphrases decrypt your files. Keep `~/.config/prot
 repositories, and if the file is ever copied or shared, run `protondrive logout` (which ends the session on the
 server) and log in again.
 
-**Encrypting the session.** `protondrive session encrypt` encrypts it with `systemd-creds` (systemd 256 or newer),
-using a key held by the system, and by the TPM when the computer has one, and bound to your user. A copy of
+**Encrypting the session.** With systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
+default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
+encrypting fails, the login is saved as a plain file instead. A login saved as a plain file before (by an older
+version, or on an older systemd) stays plain until you run `protondrive session encrypt`. A copy of
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,
 so with encryption on every command starts that much later (the watch service only at startup). Logging out and in
-again keeps it encrypted. `protondrive session decrypt` turns it off, and `protondrive session status` shows which
-it is.
+again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, and
+`protondrive session status` shows which it is.
 
 This protects copies of the file, not your running account: programs running as you can still ask systemd to
 decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled system),

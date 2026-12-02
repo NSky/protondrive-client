@@ -10,7 +10,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `login [-u <name>]` | Sign in; password, 2FA code and mailbox password are prompted |
 | `whoami` | Show the signed-in account and check that the keys unlock |
 | `logout` | End the session on the server and delete the local session |
-| `session status`, `session encrypt`, `session decrypt` | Show how the saved login is stored; encrypt it with systemd-creds, or store it as a plain file again |
+| `session status`, `session encrypt`, `session decrypt` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+), or store it as a plain file again |
 | `ls [path]` | List one level of a folder in My files (default: the root) |
 | `info <remote-path>...` | Show everything Proton Drive knows about a file or folder (also: `stat`) |
 | `download <remote-path> <local-folder> [--no-progress]` | Download a file or a folder |

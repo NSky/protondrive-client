@@ -6,8 +6,8 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>
 /// Persists the session in a file readable only by the current user: plain JSON (<c>session.json</c>), or encrypted
-/// (<c>session.cred</c>): with systemd-creds once the user turned that on with <c>protondrive session encrypt</c>, and
-/// with DPAPI by default on Windows (see <see cref="ISessionProtector.EncryptsByDefault"/>).
+/// (<c>session.cred</c>): by default with DPAPI on Windows and with systemd-creds where systemd 256 or newer is
+/// installed (see <see cref="ISessionProtector.EncryptsByDefault"/>), otherwise once the user turns it on.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,6 +20,8 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 /// <c>session.json</c> is removed. Logging out leaves it empty rather than deleting it, so the next login is
 /// encrypted too. Where encryption is the default, the plain file is the setting the other way round: logging out
 /// or turning encryption off leaves an empty <c>session.json</c>, and only with neither file is the default used.
+/// A new login that the default would encrypt is saved plain if encrypting it fails (systemd-creds is installed but
+/// cannot encrypt for this user, say): the login still works, and the plain file is then the setting.
 /// Decrypting with systemd-creds is slow (about 1.5 seconds), so the decrypted contents are kept in memory and reused
 /// while the encrypted file is unchanged (compared by hash: every encryption gives different bytes).
 /// </para>
@@ -44,7 +46,7 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
     public bool HasSavedSession => HasPlainSession() || HasEncryptedSession();
 
     /// <summary>Whether sessions are saved encrypted (<c>session.cred</c>).</summary>
-    public bool IsEncrypted => File.Exists(EncryptedFilePath) || (_protector.EncryptsByDefault && !File.Exists(FilePath));
+    public bool IsEncrypted => File.Exists(EncryptedFilePath) || (!File.Exists(FilePath) && _protector.EncryptsByDefault);
 
     public FileLock AcquireLock() => FileLock.Acquire(LockPath, LockTimeout);
 
@@ -206,7 +208,29 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
             return;
         }
 
-        var ciphertext = _protector.Protect(plaintext);
+        byte[] ciphertext;
+        if (File.Exists(EncryptedFilePath))
+        {
+            ciphertext = _protector.Protect(plaintext);
+        }
+        else
+        {
+            // The first login encrypted by default: check that it decrypts, and keep it plain if encryption fails.
+            try
+            {
+                ciphertext = _protector.Protect(plaintext);
+                if (!_protector.Unprotect(ciphertext).AsSpan().SequenceEqual(plaintext))
+                {
+                    throw new SessionProtectionException("The encrypted session did not decrypt to the same contents.");
+                }
+            }
+            catch (SessionProtectionException)
+            {
+                WriteAtomically(FilePath, plaintext);
+                return;
+            }
+        }
+
         WriteAtomically(EncryptedFilePath, ciphertext);
         _decrypted = (SHA256.HashData(ciphertext), plaintext);
 
