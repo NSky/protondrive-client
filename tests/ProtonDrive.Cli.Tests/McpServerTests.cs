@@ -155,13 +155,21 @@ public sealed class McpServerTests : IDisposable
             Assert.Equal(0, mklink.ExitCode);
         }
 
-        var paths = new McpPaths(null, inside);
+        try
+        {
+            var paths = new McpPaths(null, inside);
 
-        Assert.Equal(Path.Join(inside, "a.txt"), paths.Local(inside.ToUpperInvariant() + @"\a.txt"), ignoreCase: true);
-        Assert.Throws<McpPathException>(() => paths.Local(@"C:\Windows\win.ini"));
-        Assert.Throws<McpPathException>(() => paths.Local(@"\\server\share\x"));
-        Assert.Throws<McpPathException>(() => paths.Local(@"junction\secret"));
-        Assert.Throws<McpUsageException>(() => new McpPaths(null, @"C:\"));
+            Assert.Equal(Path.Join(inside, "a.txt"), paths.Local(inside.ToUpperInvariant() + @"\a.txt"), ignoreCase: true);
+            Assert.Throws<McpPathException>(() => paths.Local(@"C:\Windows\win.ini"));
+            Assert.Throws<McpPathException>(() => paths.Local(@"\\server\share\x"));
+            Assert.Throws<McpPathException>(() => paths.Local(@"junction\secret"));
+            Assert.Throws<McpUsageException>(() => new McpPaths(null, @"C:\"));
+        }
+        finally
+        {
+            // Removes only the junction: a recursive delete of the temporary folder fails on it.
+            Directory.Delete(junction);
+        }
     }
 
     public static bool IsWindows => OperatingSystem.IsWindows();
