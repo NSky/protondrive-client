@@ -112,8 +112,8 @@ npm install -g @nskylabs/protondrive-cli
 This installs the same self-contained program as the archives, for your platform only (about 40 MB), without the
 systemd units: `protondrive service enable` needs one of the Linux installs above. It suits the commands and the MCP
 server, and it needs no quarantine or SmartScreen step on macOS or Windows. `npx -y @nskylabs/protondrive-cli <command>` runs it
-without installing. Update with `npm update -g @nskylabs/protondrive-cli`; pre-releases are on the `next` tag
-(`@nskylabs/protondrive-cli@next`).
+without installing. Update with `npm update -g @nskylabs/protondrive-cli`. npm gets releases only; pre-releases are on the
+[releases page](https://github.com/NSky/protondrive-client/releases).
 
 **From source** (needs the prerequisites in [BUILDING.md](docs/BUILDING.md)):
 
