@@ -74,11 +74,23 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 | `make portable RID=<rid>` | Build the Windows or macOS archive `artifacts/protondrive-<version>-<rid>.zip` (`win-x64`, `win-arm64`) or `.tar.gz` (`osx-x64`, `osx-arm64`): the program, its two native libraries, README, docs and LICENSE. It cross-builds from Linux; the SDK signs the macOS program ad hoc, as Apple Silicon requires (needs `zip` for Windows) |
 | `make test` | Run the unit tests (sync planner, session refresh) |
 
+## Tests
+
+`.github/workflows/tests.yml` runs both test projects on Linux (Ubuntu 22.04), macOS and Windows, each on x64 and
+arm64. It runs when a pull request is opened, updated or reopened and changes the code, its tests or the build
+settings; by hand on any branch (Actions tab, **Tests**, **Run workflow**, or
+`gh workflow run tests.yml --ref <branch>`); and from the release workflow. Tests that need something only some systems have skip themselves elsewhere:
+`[UnixFact]` (FIFOs, sockets, Unix permissions) runs on Linux and macOS, the Windows-only tests skip elsewhere, and
+the systemd-creds test needs systemd 256 or newer (so it runs on developers' machines, not on the Ubuntu 22.04
+runners).
+
 ## Releases
 
 Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
-`.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
-installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
+`.github/workflows/release.yml`. It first checks that the tag matches the version and that the changelog has the
+release's section, then runs the tests on every platform (`.github/workflows/tests.yml`, below). Only then does it
+build the x86-64 and ARM64 Linux archives on Ubuntu 22.04, smoke-test the
+installer, build the `.deb` and `.rpm` and smoke-test them (the `.deb` on the runner, the `.rpm` in a Fedora
 container). It also cross-builds the Windows and macOS archives on Ubuntu (`make portable`) and smoke-tests each on
 its own runner (Windows x64 and ARM64, macOS Intel and Apple Silicon: the Apple Silicon signatures, `version`, `help` and
 `session status`). It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`

@@ -1,30 +1,34 @@
-name: Cross-platform tests
+name: Tests
 
-# Runs the tests on macOS and Windows, x64 and arm64. The app itself is Linux-only for now (release.yml tests it
-# there); this checks the parts of the libraries and the command-line client that differ by OS. It runs on pushes
-# to branches other than master that change the code or its tests, and by hand from the Actions tab.
+# Runs both test projects on every platform: Linux, macOS and Windows, each on x64 and arm64. It runs when a pull
+# request is opened, updated or reopened and changes the code, its tests or the build settings; by hand from the
+# Actions tab on any branch; and from release.yml, which builds nothing until every platform passes.
 #
-# Tests that need something only some systems have skip themselves elsewhere: [UnixFact] (FIFOs, sockets, Unix
-# permissions) runs on Linux and macOS, and the Windows-only tests skip elsewhere.
+# Linux runs on Ubuntu 22.04, the oldest system the release supports (glibc 2.34). Tests that need something only
+# some systems have skip themselves elsewhere: [UnixFact] (FIFOs, sockets, Unix permissions) runs on Linux and macOS,
+# the Windows-only tests skip elsewhere, and the systemd-creds test needs systemd 256 or newer.
 
 on:
   workflow_dispatch:
-  push:
-    branches-ignore: [master]
+  workflow_call:
+  pull_request:
     paths:
-      - src/ProtonDrive.Core/**
-      - src/ProtonDrive.Sync/**
-      - src/ProtonDrive.Cli/**
-      - tests/ProtonDrive.Tests/**
-      - tests/ProtonDrive.Cli.Tests/**
-      - .github/workflows/cross-platform-tests.yml
+      - src/**
+      - tests/**
+      - Directory.Build.props
+      - nuget.config
+      - ProtonDrive.slnx
+      - .gitattributes
+      - .github/workflows/tests.yml
 
 permissions:
   contents: read
   packages: read
 
+# A new push to a pull request cancels its older run. github.workflow is the caller's name when release.yml calls
+# this, so a release never cancels a pull request's run or the other way round.
 concurrency:
-  group: cross-platform-tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -46,6 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - rid: linux-x64
+            os: ubuntu-22.04
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
           - rid: osx-x64
             os: macos-15-intel
           - rid: osx-arm64

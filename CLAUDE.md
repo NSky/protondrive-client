@@ -155,7 +155,10 @@ Exit codes the units rely on:
 - `README.md` documents behaviour in detail, with each command's rules in `docs/COMMANDS.md`, the sync rules in `docs/SYNC.md` and the MCP server in `docs/MCP.md`
   (all installed with the README) and building, packages, releases and projects in `docs/BUILDING.md`. The other docs are in `docs/` too
   (`CHANGELOG.md`, `SECURITY-REVIEW.md`); `CLAUDE.md` stays at the root, where Claude Code reads it. Update them along with behaviour changes.
-- Pushing tag `v<version>` runs `.github/workflows/release.yml`: it builds and tests linux-x64 and linux-arm64,
+- `.github/workflows/tests.yml` runs both test projects on linux, osx and win, x64 and arm64, for pull requests that
+  change code or tests, by hand on any branch, and from the release workflow.
+- Pushing tag `v<version>` runs `.github/workflows/release.yml`: it checks the tag and changelog, runs `tests.yml`,
+  then builds linux-x64 and linux-arm64,
   builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), cross-builds the Windows and macOS
   archives (`make portable`) and smoke-tests them on their own runners, publishes the GitHub release,
   and updates the AUR package via `packaging/aur/update-aur.sh`.

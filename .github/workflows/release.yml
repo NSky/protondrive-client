@@ -1,6 +1,7 @@
 name: Release
 
-# Builds self-contained binaries and, for a v* tag, publishes them as a GitHub release:
+# Runs the tests on every platform (tests.yml), builds self-contained binaries and, for a v* tag, publishes them as a
+# GitHub release:
 #   protondrive-<version>-linux-x64.tar.gz, protondrive-<version>-linux-arm64.tar.gz, SHA256SUMS
 #   protondrive-<version>-win-x64.zip / -win-arm64.zip and protondrive-<version>-osx-x64.tar.gz / -osx-arm64.tar.gz
 #     (make portable: the program, README, docs and LICENSE; no installer or service yet). They are cross-built on
@@ -33,7 +34,39 @@ permissions:
   packages: read
 
 jobs:
+  # Before anything else, so a wrong tag fails in seconds rather than after the tests.
+  checks:
+    name: Check the tag and changelog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props"
+            exit 1
+          fi
+
+      - name: Check the changelog section for the release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if ! packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > /dev/null 2> notes-error.txt; then
+            echo "::error::$(cat notes-error.txt)"
+            exit 1
+          fi
+
+  # Both test projects on Linux, macOS and Windows, x64 and arm64 (tests.yml); nothing is built until all pass.
+  tests:
+    needs: checks
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: tests
     strategy:
       matrix:
         include:
@@ -53,26 +86,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-
-      - name: Check that the tag matches the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props"
-            exit 1
-          fi
-
-      - name: Check the changelog section for the release notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          if ! packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > /dev/null 2> notes-error.txt; then
-            echo "::error::$(cat notes-error.txt)"
-            exit 1
-          fi
-
-      - name: Test
-        run: make test
 
       - name: Build archive
         run: make dist RID=${{ matrix.rid }}
@@ -119,6 +132,7 @@ jobs:
 
   portable:
     name: Build ${{ matrix.rid }}
+    needs: tests
     strategy:
       matrix:
         rid: [win-x64, win-arm64, osx-x64, osx-arm64]
