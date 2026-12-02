@@ -60,7 +60,7 @@ folders and built-in MCP server for AI assistants.
 | **AI assistants** (MCP server) | ❌ | ✅ |
 | **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
 | **Saved login encrypted** | ✅ | ✅ |
-| **Windows and macOS** | ✅ | Preview: commands and MCP, no background service |
+| **Windows and macOS** | ✅ | Files and MCP, no background sync |
 | **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install

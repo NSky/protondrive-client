@@ -56,8 +56,9 @@ jobs:
             os: ubuntu-22.04-arm
           - rid: osx-x64
             os: macos-15-intel
+          # macos-14: the macos-15 Apple Silicon runners often keep jobs waiting for minutes.
           - rid: osx-arm64
-            os: macos-15
+            os: macos-14
           - rid: win-x64
             os: windows-2025
           - rid: win-arm64
