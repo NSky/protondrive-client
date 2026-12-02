@@ -109,10 +109,11 @@ whose section is missing or still marked `Unreleased`, before building anything.
 smoke tests, built as `0.4.0-rc.1`: `protondrive version` and the archive names say so, and the `.deb` and `.rpm` are
 `0.4.0~rc.1`, which package managers sort before `0.4.0`. Proton is told `0.4.0-beta` (`x-pm-appversion` allows only a
 release number and a channel). It is published as a GitHub pre-release, so it is not the Latest release, with the
-notes of the `0.4.0` section, which may still be marked `Unreleased`, and a line saying it is a pre-release. The AUR
-package is not updated. It skips the tests and the smoke test on macOS on Apple Silicon, whose runners can keep a job
-waiting for a long time: the `osx-arm64` archive and npm package are still built and published, but only a release
-checks them on a Mac. A suffix has only letters, digits and dots (`rc.1`, `beta.2`). To make one:
+notes of the `0.4.0` section, which may still be marked `Unreleased`, and a line saying it is a pre-release. It is not
+published to npm, and the AUR package is not updated. It skips the tests and the smoke test on macOS on Apple Silicon,
+whose runners can keep a job waiting for a long time: the `osx-arm64` archive and npm package are still built and
+published, but only a release checks them on a Mac. A suffix has only letters, digits and dots (`rc.1`, `beta.2`). To
+make one:
 
 ```bash
 git tag v0.4.0-rc.1
@@ -123,16 +124,16 @@ git push origin v0.4.0-rc.1
 
 **npm.** Each platform's build job also packs the npm packages (`make npm`), and the smoke tests install them from
 those files with `npm install --offline` and check that `protondrive` runs and passes on its exit code. After the
-GitHub release, the `npm` job publishes the six platform packages `@nskylabs/protondrive-cli-<rid>`, then
-`@nskylabs/protondrive-cli`, which lists them as `optionalDependencies`: npm installs only the one whose `os`, `cpu` and
-`libc` match. Each is published with provenance. A release goes to the `latest` dist-tag, a pre-release to `next`
-(`npm install @nskylabs/protondrive-cli@next`). A version already on npm is skipped, so a failed job can be re-run. It publishes with npm's **trusted publishing**: on npmjs.com, each of the seven packages has this repository and
+GitHub release of a release (not a pre-release, like the AUR package), the `npm` job publishes the six platform
+packages `@nskylabs/protondrive-cli-<rid>`, then `@nskylabs/protondrive-cli`, which lists them as
+`optionalDependencies`: npm installs only the one whose `os`, `cpu` and `libc` match. Each is published with
+provenance. It goes to the `latest` dist-tag. A version already on npm is skipped, so a failed job can be re-run. It
+publishes with npm's **trusted publishing**: on npmjs.com, each of the seven packages has this repository and
 `release.yml` as its trusted publisher (package **Settings**, **Trusted Publisher**, GitHub Actions), and npm accepts
-the workflow run's GitHub identity, with no secret. A package can name a trusted publisher only once it exists, so
-the first versions were published with the repository secret `NPM_TOKEN`, a token that can publish to the
-`@nskylabs` scope. npm uses the token while the secret is set; delete the secret, and the token on npmjs.com, once
-every package has its trusted publisher. npm revokes tokens that publish without two-factor authentication in
-January 2027 anyway.
+the workflow run's GitHub identity, with no secret. A package can name a trusted publisher only once it exists, so the
+first versions were published with the repository secret `NPM_TOKEN`, a token that can publish to the `@nskylabs`
+scope. npm uses the token while the secret is set; delete the secret, and the token on npmjs.com, once every package
+has its trusted publisher. npm revokes tokens that publish without two-factor authentication in January 2027 anyway.
 
 After publishing the release, the workflow updates the AUR package
 [`nsky-protondrive-client-bin`](https://aur.archlinux.org/packages/nsky-protondrive-client-bin) with

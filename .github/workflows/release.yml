@@ -14,8 +14,8 @@ name: Release
 # Order: checks (tag and changelog) > tests (tests.yml, every platform) > build (all six on Ubuntu) > smoke (each
 # platform's files on its own runner) > release > npm and aur.
 #
-# The "npm" job publishes @nskylabs/protondrive-cli and its six platform packages, @nskylabs/protondrive-cli-<rid> (make npm,
-# packaging/npm/). It publishes through npm's trusted publishing: each of the seven packages names this repository and
+# For a release (not a pre-release), the "npm" job publishes @nskylabs/protondrive-cli and its six platform packages,
+# @nskylabs/protondrive-cli-<rid> (make npm, packaging/npm/). It publishes through npm's trusted publishing: each of the seven packages names this repository and
 # release.yml as its trusted publisher on npmjs.com, and npm accepts this run's GitHub identity, without a secret. A
 # package can name one only once it exists, so the first versions were published with the repository secret
 # NPM_TOKEN; npm uses it while it is set, and it can be deleted once every package has its trusted publisher.
@@ -29,9 +29,9 @@ name: Release
 #
 # Pre-releases: a tag v<version>-<suffix>, such as v0.4.0-rc.1 while Directory.Build.props says 0.4.0, builds
 # 0.4.0-rc.1 (the program, archive names and packages; packages sort it before 0.4.0) and publishes it as a GitHub
-# pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It goes to npm under the
-# "next" dist-tag, and it does not update the AUR package. It skips the tests and the smoke test on macOS on Apple
-# Silicon, whose runners can keep a job waiting for a long time; the osx-arm64 files are still built and published.
+# pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It is not published to npm
+# and does not update the AUR package. It skips the tests and the smoke test on macOS on Apple Silicon, whose runners
+# can keep a job waiting for a long time; the osx-arm64 files are still built and published on GitHub.
 #
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin
 # (packaging/aur/update-aur.sh). It needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
@@ -297,13 +297,13 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" \
             $([ "$PRERELEASE" = true ] && echo --prerelease)
 
-  # The six platform packages first, then @nskylabs/protondrive-cli, which depends on them. A pre-release goes to the "next"
-  # dist-tag, so "npm install @nskylabs/protondrive-cli" keeps installing the last release. A package version already on npm
-  # (a re-run after a partial publish) is skipped: npm never accepts the same version twice. "npm view" needs no login.
+  # The six platform packages first, then @nskylabs/protondrive-cli, which depends on them. Releases only, like the AUR:
+  # pre-releases are not published to npm. A package version already on npm (a re-run after a partial publish) is
+  # skipped: npm never accepts the same version twice. "npm view" needs no login.
   npm:
     name: Publish to npm
     needs: [checks, release]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && needs.checks.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -325,9 +325,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once the secret is deleted: trusted publishing only
           VERSION: ${{ needs.checks.outputs.version }}
-          PRERELEASE: ${{ needs.checks.outputs.prerelease }}
         run: |
-          tag=$([ "$PRERELEASE" = true ] && echo next || echo latest)
           main=npm/nskylabs-protondrive-cli-"$VERSION".tgz
           for package in $(ls npm/*.tgz | grep -vxF "$main") "$main"; do
             name=$(tar -xOzf "$package" package/package.json | jq -r .name)
@@ -336,7 +334,7 @@ jobs:
               continue
             fi
             # "./": npm reads "npm/<file>" as a GitHub repository.
-            npm publish "./$package" --access public --provenance --tag "$tag"
+            npm publish "./$package" --access public --provenance
           done
 
   aur:
