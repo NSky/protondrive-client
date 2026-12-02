@@ -11,6 +11,11 @@ name: Tests
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      skip-osx-arm64:
+        description: Leave out macOS on Apple Silicon, whose runners can keep a job waiting for a long time
+        type: boolean
+        default: false
   pull_request:
     paths:
       - src/**
@@ -38,7 +43,8 @@ env:
 jobs:
   test:
     name: Tests (${{ matrix.rid }})
-    runs-on: ${{ matrix.os }}
+    # macos-26 for Apple Silicon (macos-14 is retired; macos-15 waits as long). Linux on Ubuntu 22.04, as above.
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","linux-arm64":"ubuntu-22.04-arm","osx-x64":"macos-15-intel","osx-arm64":"macos-26","win-x64":"windows-2025","win-arm64":"windows-11-arm"}')[matrix.rid] }}
     timeout-minutes: 30
     defaults:
       run:
@@ -49,20 +55,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: linux-x64
-            os: ubuntu-22.04
-          - rid: linux-arm64
-            os: ubuntu-22.04-arm
-          - rid: osx-x64
-            os: macos-15-intel
-          # macos-26: the macos-15 Apple Silicon runners often keep jobs waiting for minutes (macos-14 is retired).
-          - rid: osx-arm64
-            os: macos-26
-          - rid: win-x64
-            os: windows-2025
-          - rid: win-arm64
-            os: windows-11-arm
+        rid: [linux-x64, linux-arm64, osx-x64, osx-arm64, win-x64, win-arm64]
+        # release.yml leaves Apple Silicon out of pre-releases. Without the input (a pull request), nothing is left out.
+        exclude:
+          - rid: ${{ inputs.skip-osx-arm64 && 'osx-arm64' || 'none' }}
     steps:
       - uses: actions/checkout@v7
         with:

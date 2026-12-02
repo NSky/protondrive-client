@@ -105,12 +105,14 @@ the version's heading from `Unreleased` to the release date (`## [0.2.7] - 2026-
 whose section is missing or still marked `Unreleased`, before building anything.
 
 **Pre-releases.** A tag with a suffix after the version, such as `v0.4.0-rc.1` while `Directory.Build.props` says
-`0.4.0`, makes a pre-release. It goes through the same checks, tests, builds and smoke tests, built as `0.4.0-rc.1`:
-`protondrive version` and the archive names say so, and the `.deb` and `.rpm` are `0.4.0~rc.1`, which package managers
-sort before `0.4.0`. Proton is told `0.4.0-beta` (`x-pm-appversion` allows only a release number and a channel). It is
-published as a GitHub pre-release, so it is not the Latest release, with the notes of the `0.4.0` section, which may
-still be marked `Unreleased`, and a line saying it is a pre-release. The AUR package is not updated. A suffix has only
-letters, digits and dots (`rc.1`, `beta.2`). To make one:
+`0.4.0`, makes a pre-release. It goes through the same checks, builds and, apart from one platform (below), tests and
+smoke tests, built as `0.4.0-rc.1`: `protondrive version` and the archive names say so, and the `.deb` and `.rpm` are
+`0.4.0~rc.1`, which package managers sort before `0.4.0`. Proton is told `0.4.0-beta` (`x-pm-appversion` allows only a
+release number and a channel). It is published as a GitHub pre-release, so it is not the Latest release, with the
+notes of the `0.4.0` section, which may still be marked `Unreleased`, and a line saying it is a pre-release. The AUR
+package is not updated. It skips the tests and the smoke test on macOS on Apple Silicon, whose runners can keep a job
+waiting for a long time: the `osx-arm64` archive and npm package are still built and published, but only a release
+checks them on a Mac. A suffix has only letters, digits and dots (`rc.1`, `beta.2`). To make one:
 
 ```bash
 git tag v0.4.0-rc.1

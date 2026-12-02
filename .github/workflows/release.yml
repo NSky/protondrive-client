@@ -30,7 +30,8 @@ name: Release
 # Pre-releases: a tag v<version>-<suffix>, such as v0.4.0-rc.1 while Directory.Build.props says 0.4.0, builds
 # 0.4.0-rc.1 (the program, archive names and packages; packages sort it before 0.4.0) and publishes it as a GitHub
 # pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It goes to npm under the
-# "next" dist-tag, and it does not update the AUR package.
+# "next" dist-tag, and it does not update the AUR package. It skips the tests and the smoke test on macOS on Apple
+# Silicon, whose runners can keep a job waiting for a long time; the osx-arm64 files are still built and published.
 #
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin
 # (packaging/aur/update-aur.sh). It needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
@@ -96,9 +97,12 @@ jobs:
           fi
 
   # Both test projects on Linux, macOS and Windows, x64 and arm64 (tests.yml); nothing is built until all pass.
+  # A pre-release leaves out macOS on Apple Silicon, whose runners can keep a job waiting for a long time: see smoke.
   tests:
     needs: checks
     uses: ./.github/workflows/tests.yml
+    with:
+      skip-osx-arm64: ${{ needs.checks.outputs.prerelease == 'true' }}
 
   # Every platform builds on the same Ubuntu runner: dotnet publish takes the runtime, the program launcher and the
   # native libraries from NuGet, and nfpm packages any architecture, so nothing depends on the machine that builds.
@@ -162,21 +166,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: linux-x64
-            os: ubuntu-22.04
-          - rid: linux-arm64
-            os: ubuntu-22.04-arm
-          - rid: win-x64
-            os: windows-2025
-          - rid: win-arm64
-            os: windows-11-arm
-          - rid: osx-x64
-            os: macos-15-intel
-          # macos-26: the macos-15 Apple Silicon runners often keep jobs waiting for minutes (macos-14 is retired).
-          - rid: osx-arm64
-            os: macos-26
-    runs-on: ${{ matrix.os }}
+        rid: [linux-x64, linux-arm64, win-x64, win-arm64, osx-x64, osx-arm64]
+        # Pre-releases skip Apple Silicon (as in tests above): its archive and npm package are built and published
+        # untested on it. Releases test it, however long its runner takes.
+        exclude:
+          - rid: ${{ needs.checks.outputs.prerelease == 'true' && 'osx-arm64' || 'none' }}
+    # macos-26 for Apple Silicon (macos-14 is retired; macos-15 waits as long).
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","linux-arm64":"ubuntu-22.04-arm","osx-x64":"macos-15-intel","osx-arm64":"macos-26","win-x64":"windows-2025","win-arm64":"windows-11-arm"}')[matrix.rid] }}
     defaults:
       run:
         shell: bash
