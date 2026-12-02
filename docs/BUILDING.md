@@ -80,7 +80,7 @@ Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) run
 `.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
 installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
 container). It also cross-builds the Windows and macOS archives on Ubuntu (`make portable`) and smoke-tests each on
-its own runner (Windows x64 and ARM64, macOS Intel and Apple Silicon: the macOS signatures, `version`, `help` and
+its own runner (Windows x64 and ARM64, macOS Intel and Apple Silicon: the Apple Silicon signatures, `version`, `help` and
 `session status`). It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).

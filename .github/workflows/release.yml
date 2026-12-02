@@ -176,8 +176,10 @@ jobs:
             *) tar -xzf protondrive-*-${{ matrix.rid }}.tar.gz ;;
           esac
 
+      # Apple Silicon runs only signed code (ad hoc is enough); Intel Macs need no signature, and the x64 libraries
+      # come unsigned in their packages.
       - name: Check the macOS signatures
-        if: runner.os == 'macOS'
+        if: matrix.rid == 'osx-arm64'
         run: |
           cd protondrive-*-${{ matrix.rid }}
           codesign --verify --verbose protondrive proton_crypto.dylib libe_sqlite3.dylib
