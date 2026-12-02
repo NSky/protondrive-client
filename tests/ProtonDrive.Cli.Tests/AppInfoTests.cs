@@ -25,6 +25,21 @@ public sealed class AppInfoTests
     {
         var os = OperatingSystem.IsLinux() ? "linux" : OperatingSystem.IsWindows() ? "windows" : "macos";
 
-        Assert.Matches($@"^protondrive/\d+\.\d+\.\d+ \({os}; (x64|arm64)\)$", AppInfo.UserAgent);
+        Assert.Matches($@"^protondrive/\d+\.\d+\.\d+(-[0-9A-Za-z.]+)? \({os}; (x64|arm64)\)$", AppInfo.UserAgent);
     }
+
+    [Theory]
+    [InlineData("0.4.0", "0.4.0")]
+    [InlineData("0.4.0+3f2a9c1d", "0.4.0")]
+    [InlineData("0.4.0-rc.1+3f2a9c1d", "0.4.0-rc.1")]
+    [InlineData(null, "1.2.3")]
+    [InlineData("", "1.2.3")]
+    public void The_version_shown_leaves_out_build_metadata(string? informational, string expected) =>
+        Assert.Equal(expected, AppInfo.DisplayVersion(informational, new Version(1, 2, 3, 0)));
+
+    [Theory]
+    [InlineData("0.4.0", "external-drive-nsky_protondrive@0.4.0-stable")]
+    [InlineData("0.4.0-rc.1", "external-drive-nsky_protondrive@0.4.0-beta")]
+    public void Proton_is_told_a_pre_release_is_beta(string version, string expected) =>
+        Assert.Equal(expected, AppInfo.ProtonVersion(version));
 }

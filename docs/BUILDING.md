@@ -103,6 +103,21 @@ the previous version and the notice that it is unofficial and provided as is; `p
 the version's heading from `Unreleased` to the release date (`## [0.2.7] - 2026-11-27`): the workflow refuses a tag
 whose section is missing or still marked `Unreleased`, before building anything.
 
+**Pre-releases.** A tag with a suffix after the version, such as `v0.4.0-rc.1` while `Directory.Build.props` says
+`0.4.0`, makes a pre-release. It goes through the same checks, tests, builds and smoke tests, built as `0.4.0-rc.1`:
+`protondrive version` and the archive names say so, and the `.deb` and `.rpm` are `0.4.0~rc.1`, which package managers
+sort before `0.4.0`. Proton is told `0.4.0-beta` (`x-pm-appversion` allows only a release number and a channel). It is
+published as a GitHub pre-release, so it is not the Latest release, with the notes of the `0.4.0` section, which may
+still be marked `Unreleased`, and a line saying it is a pre-release. The AUR package is not updated. A suffix has only
+letters, digits and dots (`rc.1`, `beta.2`). To make one:
+
+```bash
+git tag v0.4.0-rc.1
+git push origin v0.4.0-rc.1
+```
+
+`make dist`, `make packages` and `make portable` take the same `VERSION=0.4.0-rc.1` to build one locally.
+
 After publishing the release, the workflow updates the AUR package
 [`nsky-protondrive-client-bin`](https://aur.archlinux.org/packages/nsky-protondrive-client-bin) with
 `packaging/aur/update-aur.sh`. In an Arch Linux container, the script sets the new `pkgver`, computes the

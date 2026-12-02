@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace NSkyLabs.ProtonDrive.Cli;
 
 /// <summary>The command-line client's name, version and identity, and the options it runs the libraries with.</summary>
@@ -13,14 +15,17 @@ internal static class AppInfo
         use. Keep independent backups of anything important.
         """;
 
-    /// <summary>Semantic version of this build (major.minor.patch).</summary>
-    public static string Version { get; } = GetVersion();
+    /// <summary>Semantic version of this build: <c>0.4.0</c>, or a pre-release such as <c>0.4.0-rc.1</c>.</summary>
+    public static string Version { get; } = DisplayVersion(
+        typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+        typeof(AppInfo).Assembly.GetName().Version);
 
     /// <summary>
     /// Value of the <c>x-pm-appversion</c> header. Proton requires third-party clients to identify themselves
-    /// honestly using the shape <c>external-drive-{name}@{semver}-{channel}</c>.
+    /// honestly using the shape <c>external-drive-{name}@{major.minor.patch}-{channel}</c>: <c>stable</c> for a
+    /// release, <c>beta</c> for a pre-release.
     /// </summary>
-    public static string ProtonAppVersion { get; } = $"external-drive-nsky_protondrive@{Version}-stable";
+    public static string ProtonAppVersion { get; } = ProtonVersion(Version);
 
     /// <summary>
     /// Names the OS and architecture, such as <c>protondrive/0.4.0 (linux; x64)</c>, so each platform's client can be
@@ -51,9 +56,28 @@ internal static class AppInfo
         };
     }
 
-    private static string GetVersion()
+    /// <summary>
+    /// The informational version without its build metadata (<c>0.4.0-rc.1+3f2a…</c> gives <c>0.4.0-rc.1</c>), or
+    /// major.minor.patch of the assembly version when there is none.
+    /// </summary>
+    internal static string DisplayVersion(string? informationalVersion, Version? assemblyVersion)
     {
-        var version = typeof(AppInfo).Assembly.GetName().Version ?? new Version(0, 0, 0);
+        var informational = informationalVersion?.Split('+')[0];
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            return informational;
+        }
+
+        var version = assemblyVersion ?? new Version(0, 0, 0);
         return $"{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}";
+    }
+
+    /// <summary><c>0.4.0</c> gives <c>…@0.4.0-stable</c>, <c>0.4.0-rc.1</c> gives <c>…@0.4.0-beta</c>.</summary>
+    internal static string ProtonVersion(string version)
+    {
+        var dash = version.IndexOf('-', StringComparison.Ordinal);
+        return dash < 0
+            ? $"external-drive-nsky_protondrive@{version}-stable"
+            : $"external-drive-nsky_protondrive@{version[..dash]}-beta";
     }
 }

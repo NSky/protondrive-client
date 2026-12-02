@@ -21,6 +21,11 @@ name: Release
 # The release notes are the version's section of docs/CHANGELOG.md (packaging/release-notes.sh). The tag is refused if
 # that section is missing or still marked "Unreleased", so date its heading before tagging.
 #
+# Pre-releases: a tag v<version>-<suffix>, such as v0.4.0-rc.1 while Directory.Build.props says 0.4.0, builds
+# 0.4.0-rc.1 (the program, archive names and packages; packages sort it before 0.4.0) and publishes it as a GitHub
+# pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It does not update the
+# AUR package.
+#
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin
 # (packaging/aur/update-aur.sh). It needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
 # whose public half is added to the AUR account that maintains the package. Optional repository variables
@@ -40,24 +45,46 @@ jobs:
   checks:
     name: Check the tag and changelog
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      # v0.4.0 releases <Version>0.4.0</Version>; v0.4.0-rc.1 (any suffix after a dash) is a pre-release of it, built
+      # as 0.4.0-rc.1. Run by hand, it builds the version in Directory.Build.props.
       - name: Check that the tag matches the version
-        if: startsWith(github.ref, 'refs/tags/v')
+        id: version
         run: |
-          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props"
-            exit 1
+          base=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          version=$base
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+            case "$version" in
+              "$base") ;;
+              "$base"-*)
+                if ! printf '%s\n' "${version#"$base"-}" | grep -Eq '^[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$'; then
+                  echo "::error::Tag $GITHUB_REF_NAME: a pre-release suffix has only letters, digits and dots, such as v$base-rc.1"
+                  exit 1
+                fi ;;
+              *)
+                echo "::error::Tag $GITHUB_REF_NAME matches neither <Version>$base</Version> in Directory.Build.props nor a pre-release of it (v$base-rc.1)"
+                exit 1 ;;
+            esac
           fi
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "Building $version (pre-release: $prerelease)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       - name: Check the changelog section for the release notes
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if ! packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > /dev/null 2> notes-error.txt; then
+          if ! packaging/release-notes.sh "$VERSION" > /dev/null 2> notes-error.txt; then
             echo "::error::$(cat notes-error.txt)"
             exit 1
           fi
@@ -71,7 +98,7 @@ jobs:
   # native libraries from NuGet, and nfpm packages any architecture, so nothing depends on the machine that builds.
   build:
     name: Build ${{ matrix.rid }}
-    needs: tests
+    needs: [checks, tests]
     strategy:
       matrix:
         rid: [linux-x64, linux-arm64, win-x64, win-arm64, osx-x64, osx-arm64]
@@ -80,6 +107,7 @@ jobs:
       DOTNET_NOLOGO: true
       NUGET_GITHUB_USER: ${{ github.repository_owner }}
       NUGET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.checks.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -92,13 +120,13 @@ jobs:
       - name: Build the archive, .deb and .rpm
         if: startsWith(matrix.rid, 'linux-')
         run: |
-          make dist RID=${{ matrix.rid }}
+          make dist RID=${{ matrix.rid }} VERSION="$VERSION"
           packaging/nfpm/install-nfpm.sh "$RUNNER_TEMP/nfpm"
-          make packages RID=${{ matrix.rid }} NFPM="$RUNNER_TEMP/nfpm/nfpm"
+          make packages RID=${{ matrix.rid }} VERSION="$VERSION" NFPM="$RUNNER_TEMP/nfpm/nfpm"
 
       - name: Build the archive
         if: ${{ !startsWith(matrix.rid, 'linux-') }}
-        run: make portable RID=${{ matrix.rid }}
+        run: make portable RID=${{ matrix.rid }} VERSION="$VERSION"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -197,9 +225,10 @@ jobs:
             dnf remove -y nsky-protondrive-client
             test ! -e /usr/bin/protondrive'
 
+  # A pre-release is published as one (not the Latest release on GitHub).
   release:
-    needs: smoke
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, smoke]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -215,17 +244,21 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.checks.outputs.version }}
+          PRERELEASE: ${{ needs.checks.outputs.prerelease }}
         run: |
-          packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+          packaging/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "protondrive ${GITHUB_REF_NAME#v}" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+            --title "protondrive $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            $([ "$PRERELEASE" = true ] && echo --prerelease)
 
   aur:
     name: Update the AUR package
-    needs: release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Releases only: AUR users get no pre-releases (and pkgver cannot hold a dash).
+    needs: [checks, release]
+    if: github.ref_type == 'tag' && needs.checks.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     # makepkg and updpkgsums need Arch Linux.
     container: archlinux:base-devel
@@ -281,5 +314,5 @@ jobs:
           GIT_COMMITTER_EMAIL: ${{ vars.AUR_GIT_EMAIL || format('{0}@users.noreply.github.com', github.repository_owner) }}
         run: |
           runuser --preserve-environment -u builder -- env HOME=/home/builder \
-            sh packaging/aur/update-aur.sh "${GITHUB_REF_NAME#v}" dist --push
+            sh packaging/aur/update-aur.sh "${{ needs.checks.outputs.version }}" dist --push
 

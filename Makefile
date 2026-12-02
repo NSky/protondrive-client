@@ -21,7 +21,9 @@ NFPM          ?= nfpm
 
 ARCH    := $(shell uname -m)
 RID     ?= $(if $(filter x86_64 amd64,$(ARCH)),linux-x64,$(if $(filter aarch64 arm64,$(ARCH)),linux-arm64,unsupported-$(ARCH)))
-VERSION := $(shell sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+# The version from Directory.Build.props, or a pre-release of it given on the command line (make dist VERSION=0.4.0-rc.1;
+# release.yml does that for a v0.4.0-rc.1 tag). It names the archives and packages and is built into the program.
+VERSION ?= $(shell sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
 NAME    := protondrive-$(VERSION)-$(RID)
 STAGE   := artifacts/$(NAME)
 PKGROOT := artifacts/pkgroot
@@ -37,7 +39,7 @@ publish:
 	@case "$(RID)" in unsupported-*) echo "Unsupported architecture $(ARCH); set RID=linux-x64 or RID=linux-arm64" >&2; exit 1;; esac
 	rm -rf $(STAGE)
 	$(DOTNET) publish src/ProtonDrive.Cli -c $(CONFIGURATION) -r $(RID) --self-contained \
-		-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none \
+		-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none -p:Version=$(VERSION) \
 		-o $(STAGE)/protondrive
 	install -d $(STAGE)/systemd
 	install -m 644 packaging/systemd/*.in $(STAGE)/systemd/
@@ -81,7 +83,7 @@ portable:
 	@case "$(RID)" in win-x64|win-arm64|osx-x64|osx-arm64) ;; *) echo "Set RID=win-x64, win-arm64, osx-x64 or osx-arm64" >&2; exit 1;; esac
 	rm -rf $(STAGE) artifacts/$(NAME).zip artifacts/$(NAME).tar.gz
 	$(DOTNET) publish src/ProtonDrive.Cli -c $(CONFIGURATION) -r $(RID) --self-contained \
-		-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none \
+		-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none -p:Version=$(VERSION) \
 		-p:PublishReferencesDocumentationFiles=false -o $(STAGE)
 	install -m 644 README.md LICENSE $(STAGE)/
 	install -d $(STAGE)/docs

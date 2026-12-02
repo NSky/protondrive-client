@@ -149,7 +149,7 @@ Exit codes the units rely on:
 
 ## Releases and docs
 
-- The version lives only in `Directory.Build.props` (`<Version>`).
+- The version lives only in `Directory.Build.props` (`<Version>`); a pre-release tag adds its suffix at build time.
 - Every user-visible change gets an entry in `docs/CHANGELOG.md` (Keep a Changelog, with a bold one-line summary per
   entry).
 - `README.md` documents behaviour in detail, with each command's rules in `docs/COMMANDS.md`, the sync rules in `docs/SYNC.md` and the MCP server in `docs/MCP.md`
@@ -160,7 +160,9 @@ Exit codes the units rely on:
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it checks the tag and changelog, runs `tests.yml`,
   builds all six platforms on Ubuntu in one matrix (`make dist` and `make packages` with `packaging/nfpm/` for linux,
   `make portable` for win and osx), smoke-tests each platform's files on its own runner, publishes the GitHub release,
-  and updates the AUR package via `packaging/aur/update-aur.sh`.
+  and updates the AUR package via `packaging/aur/update-aur.sh`. A tag `v<version>-<suffix>` (`v0.4.0-rc.1`) builds that
+  version (`make ... VERSION=`), publishes a GitHub pre-release with the base version's notes (may be `Unreleased`)
+  and skips the AUR.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the
   `Proton.Cryptography` package on the same feed. It runs weekly and publishes the next patch version when upstream
   `main` moved, and it never changes the version this app references.
