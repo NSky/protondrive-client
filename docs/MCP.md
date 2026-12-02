@@ -69,6 +69,24 @@ Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.c
 }
 ```
 
+Installed with npm (`npm install -g @nskylabs/protondrive-cli`), the command is the same `protondrive`. A client can also
+start it through `npx`, without a global install:
+
+```json
+{
+  "mcpServers": {
+    "Proton Drive": {
+      "command": "npx",
+      "args": ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+`npx` downloads the program (about 40 MB) the first time, which can take longer than a client waits for a server to
+start: run `npx -y @nskylabs/protondrive-cli login` once first, which also fetches it. Either way, log in before adding the
+server.
+
 ## If something goes wrong
 
 If the session ends, the tools say so; run `protondrive login`, then restart the server from the client. Messages

@@ -160,7 +160,9 @@ Exit codes the units rely on:
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it checks the tag and changelog, runs `tests.yml`,
   builds all six platforms on Ubuntu in one matrix (`make dist` and `make packages` with `packaging/nfpm/` for linux,
   `make portable` for win and osx), smoke-tests each platform's files on its own runner, publishes the GitHub release,
-  and updates the AUR package via `packaging/aur/update-aur.sh`. A tag `v<version>-<suffix>` (`v0.4.0-rc.1`) builds that
+  publishes the npm packages (`@nskylabs/protondrive-cli` and `@nskylabs/protondrive-cli-<rid>`, from `make npm` and `packaging/npm/`;
+  trusted publishing, or the secret `NPM_TOKEN` while it is set), and updates the AUR package via
+  `packaging/aur/update-aur.sh`. A tag `v<version>-<suffix>` (`v0.4.0-rc.1`) builds that
   version (`make ... VERSION=`), publishes a GitHub pre-release with the base version's notes (may be `Unreleased`)
   and skips the AUR.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the

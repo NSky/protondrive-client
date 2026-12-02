@@ -12,7 +12,13 @@ name: Release
 # the same files into /usr (packaging/nfpm/nfpm.yaml, built with a pinned nfpm from packaging/nfpm/install-nfpm.sh).
 #
 # Order: checks (tag and changelog) > tests (tests.yml, every platform) > build (all six on Ubuntu) > smoke (each
-# platform's files on its own runner) > release > aur.
+# platform's files on its own runner) > release > npm and aur.
+#
+# The "npm" job publishes @nskylabs/protondrive-cli and its six platform packages, @nskylabs/protondrive-cli-<rid> (make npm,
+# packaging/npm/). It publishes through npm's trusted publishing: each of the seven packages names this repository and
+# release.yml as its trusted publisher on npmjs.com, and npm accepts this run's GitHub identity, without a secret. A
+# package can name one only once it exists, so the first versions were published with the repository secret
+# NPM_TOKEN; npm uses it while it is set, and it can be deleted once every package has its trusted publisher.
 #
 # The Proton.* packages come from this owner's GitHub Packages feed. GITHUB_TOKEN can read them only if each
 # package (Proton.Sdk, Proton.Drive.Sdk, Proton.Drive.Sdk.Account, Proton.Cryptography) grants this repository
@@ -23,8 +29,9 @@ name: Release
 #
 # Pre-releases: a tag v<version>-<suffix>, such as v0.4.0-rc.1 while Directory.Build.props says 0.4.0, builds
 # 0.4.0-rc.1 (the program, archive names and packages; packages sort it before 0.4.0) and publishes it as a GitHub
-# pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It does not update the
-# AUR package.
+# pre-release with the notes of the 0.4.0 section, which may still be marked "Unreleased". It goes to npm under the
+# "next" dist-tag, and it does not update the AUR package. It skips the tests and the smoke test on macOS on Apple
+# Silicon, whose runners can keep a job waiting for a long time; the osx-arm64 files are still built and published.
 #
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin
 # (packaging/aur/update-aur.sh). It needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
@@ -90,9 +97,12 @@ jobs:
           fi
 
   # Both test projects on Linux, macOS and Windows, x64 and arm64 (tests.yml); nothing is built until all pass.
+  # A pre-release leaves out macOS on Apple Silicon, whose runners can keep a job waiting for a long time: see smoke.
   tests:
     needs: checks
     uses: ./.github/workflows/tests.yml
+    with:
+      skip-osx-arm64: ${{ needs.checks.outputs.prerelease == 'true' }}
 
   # Every platform builds on the same Ubuntu runner: dotnet publish takes the runtime, the program launcher and the
   # native libraries from NuGet, and nfpm packages any architecture, so nothing depends on the machine that builds.
@@ -128,6 +138,9 @@ jobs:
         if: ${{ !startsWith(matrix.rid, 'linux-') }}
         run: make portable RID=${{ matrix.rid }} VERSION="$VERSION"
 
+      - name: Build the npm packages
+        run: make npm RID=${{ matrix.rid }} VERSION="$VERSION"
+
       - uses: actions/upload-artifact@v7
         with:
           name: protondrive-${{ matrix.rid }}
@@ -138,28 +151,28 @@ jobs:
             artifacts/*.rpm
           if-no-files-found: error
 
+      # Kept apart from the release files: they go to npm, not to the GitHub release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-${{ matrix.rid }}
+          path: artifacts/npm/*.tgz
+          if-no-files-found: error
+
   # Each platform's files, as a user downloads them, on that platform. Linux runs on Ubuntu 22.04 (glibc 2.35), the
   # oldest supported base: the binaries need glibc 2.34 or newer.
   smoke:
     name: Smoke-test ${{ matrix.rid }}
-    needs: build
+    needs: [checks, build]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: linux-x64
-            os: ubuntu-22.04
-          - rid: linux-arm64
-            os: ubuntu-22.04-arm
-          - rid: win-x64
-            os: windows-2025
-          - rid: win-arm64
-            os: windows-11-arm
-          - rid: osx-x64
-            os: macos-15-intel
-          - rid: osx-arm64
-            os: macos-15
-    runs-on: ${{ matrix.os }}
+        rid: [linux-x64, linux-arm64, win-x64, win-arm64, osx-x64, osx-arm64]
+        # Pre-releases skip Apple Silicon (as in tests above): its archive and npm package are built and published
+        # untested on it. Releases test it, however long its runner takes.
+        exclude:
+          - rid: ${{ needs.checks.outputs.prerelease == 'true' && 'osx-arm64' || 'none' }}
+    # macos-26 for Apple Silicon (macos-14 is retired; macos-15 waits as long).
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","linux-arm64":"ubuntu-22.04-arm","osx-x64":"macos-15-intel","osx-arm64":"macos-26","win-x64":"windows-2025","win-arm64":"windows-11-arm"}')[matrix.rid] }}
     defaults:
       run:
         shell: bash
@@ -193,6 +206,35 @@ jobs:
           "$program" version
           "$program" help > /dev/null
           "$program" session status
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-${{ matrix.rid }}
+          path: npm
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Offline: the other platforms' packages are not on npm yet, and npm skips optional dependencies it cannot get.
+      # The launcher must pass on the program's exit code (the systemd units rely on 3 and 75).
+      - name: Smoke-test the npm package
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+        run: |
+          mkdir npm-test && cd npm-test
+          npm init -y > /dev/null
+          npm install --offline --no-audit --no-fund \
+            ../npm/nskylabs-protondrive-cli-${{ matrix.rid }}-"$VERSION".tgz ../npm/nskylabs-protondrive-cli-"$VERSION".tgz
+          npx --no-install protondrive version | tee version.txt
+          grep -F "protondrive $VERSION " version.txt
+          npx --no-install protondrive help > /dev/null
+          set +e
+          npx --no-install protondrive no-such-command 2> /dev/null; launcher=$?
+          node_modules/@nskylabs/protondrive-cli-${{ matrix.rid }}/protondrive no-such-command 2> /dev/null; direct=$?
+          set -e
+          echo "Exit code: $launcher through the launcher, $direct directly"
+          test "$launcher" -ne 0 && test "$launcher" -eq "$direct"
 
       - name: Smoke-test the installer
         if: startsWith(matrix.rid, 'linux-')
@@ -236,6 +278,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: protondrive-*
           merge-multiple: true
 
       - name: Checksums
@@ -253,6 +296,48 @@ jobs:
             --title "protondrive $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             $([ "$PRERELEASE" = true ] && echo --prerelease)
+
+  # The six platform packages first, then @nskylabs/protondrive-cli, which depends on them. A pre-release goes to the "next"
+  # dist-tag, so "npm install @nskylabs/protondrive-cli" keeps installing the last release. A package version already on npm
+  # (a re-run after a partial publish) is skipped: npm never accepts the same version twice. "npm view" needs no login.
+  npm:
+    name: Publish to npm
+    needs: [checks, release]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance: npm checks this run's GitHub identity
+    steps:
+      # Trusted publishing needs npm 11.5.1 or newer, which comes with Node.js 24.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: npm
+          pattern: npm-*
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once the secret is deleted: trusted publishing only
+          VERSION: ${{ needs.checks.outputs.version }}
+          PRERELEASE: ${{ needs.checks.outputs.prerelease }}
+        run: |
+          tag=$([ "$PRERELEASE" = true ] && echo next || echo latest)
+          main=npm/nskylabs-protondrive-cli-"$VERSION".tgz
+          for package in $(ls npm/*.tgz | grep -vxF "$main") "$main"; do
+            name=$(tar -xOzf "$package" package/package.json | jq -r .name)
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already on npm"
+              continue
+            fi
+            # "./": npm reads "npm/<file>" as a GitHub repository.
+            npm publish "./$package" --access public --provenance --tag "$tag"
+          done
 
   aur:
     name: Update the AUR package
@@ -282,6 +367,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: protondrive-*
           merge-multiple: true
 
       - name: Set up a build user and SSH access to the AUR
