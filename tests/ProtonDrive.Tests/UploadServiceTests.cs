@@ -6,6 +6,7 @@ using Proton.Drive.Sdk.Nodes;
 namespace NSkyLabs.ProtonDrive.Tests;
 
 [SupportedOSPlatform("linux")]
+[SupportedOSPlatform("macos")]
 public sealed class UploadServiceTests : IDisposable
 {
     private readonly FakeDrive _drive = new();
@@ -24,15 +25,18 @@ public sealed class UploadServiceTests : IDisposable
 
     public void Dispose()
     {
-        // An unreadable folder from a test would stop the cleanup.
-        foreach (var directory in Directory.EnumerateDirectories(_local, "*", SearchOption.AllDirectories))
+        // An unreadable folder from a test would stop the cleanup. Windows has no Unix modes (and no such test).
+        if (!OperatingSystem.IsWindows())
         {
-            try
+            foreach (var directory in Directory.EnumerateDirectories(_local, "*", SearchOption.AllDirectories))
             {
-                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+                catch (IOException)
+                {
+                }
             }
         }
 
@@ -174,7 +178,7 @@ public sealed class UploadServiceTests : IDisposable
         Assert.DoesNotContain(plan.Files, f => f.Name == "secret.txt");
     }
 
-    [Fact]
+    [UnixFact]
     public async Task An_unreadable_local_folder_stops_the_plan()
     {
         if (Environment.UserName == "root")

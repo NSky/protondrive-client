@@ -123,9 +123,18 @@ symbolic links, special files (named pipes, sockets, devices: left alone on both
 (they have no file content), and editor lock and swap files (`.~lock.*#`, `~$*`, `.*.swp`), `.DS_Store`,
 `Thumbs.db`, `desktop.ini`. A folder that cannot be read is left unchanged on both sides.
 
+Names that the local folder cannot tell apart are not synced either. Proton Drive can hold `Notes.txt` and
+`notes.txt` side by side, and two spellings of `café` (`é` as one character, or as `e` plus an accent), but some file
+systems take them for the same name: FAT, exFAT and NTFS drives ignore letter case, and so do Windows and macOS,
+which also ignores the difference between the two spellings. Every pass checks how the local folder's file system
+compares names (by creating and removing a file in `.protondrive/`). Where it would turn two items into one, both
+are left unchanged on both sides, with a warning, until one of them is renamed. A rename that only changes the case
+of a name, on either side, is synced as a rename.
+
 ## Known limitations
 
 - A local move is recognized from file sizes and times, not from an ID (see above). A move that is not
   recognized is uploaded again at the new place and trashed at the old one.
 - Two folders on the same computer cannot be synced to overlapping remote folders.
-- Names are compared case-sensitively, as on Linux.
+- A rename that changes only the case of an empty file is uploaded again and trashed at the old name, like any move
+  that is not recognized.

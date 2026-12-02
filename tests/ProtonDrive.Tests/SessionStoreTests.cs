@@ -98,6 +98,24 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal("refresh-1", NewStore().Load()!.RefreshToken);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_saved_login_is_seen_until_logout_whether_encrypted_or_not(bool encryptsByDefault)
+    {
+        _protector.EncryptsByDefault = encryptsByDefault;
+        var store = NewStore();
+        Assert.False(store.HasSavedSession);
+        Assert.Equal(encryptsByDefault, store.IsEncrypted);
+
+        store.Save(NewSession("refresh-0"));
+        Assert.True(NewStore().HasSavedSession);
+
+        store.Delete();
+        Assert.False(NewStore().HasSavedSession);
+        Assert.Equal(encryptsByDefault, NewStore().IsEncrypted);
+    }
+
     [Fact]
     public void A_failed_encryption_leaves_the_plain_session_in_place()
     {
@@ -111,7 +129,7 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal("refresh-0", store.Load()!.RefreshToken);
     }
 
-    [Fact]
+    [UnixFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void A_leftover_temporary_file_does_not_keep_its_permissions()
     {
@@ -123,6 +141,111 @@ public sealed class SessionStoreTests : IDisposable
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.FilePath));
     }
+
+    [Fact]
+    public void Where_encryption_is_the_default_a_new_login_is_encrypted()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+        Assert.True(store.IsEncrypted);
+        Assert.Null(store.Load());
+
+        store.Save(NewSession("refresh-0"));
+
+        Assert.False(File.Exists(store.FilePath));
+        Assert.DoesNotContain("refresh-0", File.ReadAllText(store.EncryptedFilePath));
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+    }
+
+    [Fact]
+    public void Where_encryption_is_the_default_but_fails_a_new_login_is_saved_plain()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.Fail = true;
+        var store = NewStore();
+
+        store.Save(NewSession("refresh-0"));
+
+        Assert.False(File.Exists(store.EncryptedFilePath));
+        Assert.False(NewStore().IsEncrypted);
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+
+        // Only the first save falls back: once encrypted, a failure is an error.
+        _protector.Fail = false;
+        Assert.True(store.SetEncrypted(true));
+        _protector.Fail = true;
+        Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-1")));
+        Assert.True(NewStore().IsEncrypted);
+    }
+
+    [Theory]
+    [InlineData("systemd 262 (262.2-1-arch)\n+PAM +AUDIT", 262)]
+    [InlineData("systemd 256 (256.7-1ubuntu1)", 256)]
+    [InlineData("systemd 249 (249.11-0ubuntu3.12)", 249)]
+    [InlineData("", 0)]
+    [InlineData("something else", 0)]
+    public void The_systemd_release_is_read_from_its_version_line(string output, int version) =>
+        Assert.Equal(version, SystemdCredentialProtector.ParseVersion(output));
+
+    [Fact]
+    public void Where_encryption_is_the_default_turning_it_off_lasts_after_logout()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+        store.Save(NewSession("refresh-0"));
+
+        Assert.True(store.SetEncrypted(false));
+        Assert.True(store.Delete());
+
+        Assert.False(store.IsEncrypted);
+        Assert.Null(store.Load());
+        Assert.False(File.Exists(store.EncryptedFilePath));
+
+        store.Save(NewSession("refresh-1"));
+        Assert.Contains("refresh-1", File.ReadAllText(store.FilePath));
+    }
+
+    [Fact]
+    public void Where_encryption_is_the_default_turning_it_off_without_a_login_lasts()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+
+        Assert.True(store.SetEncrypted(false));
+
+        Assert.False(NewStore().IsEncrypted);
+        Assert.Null(NewStore().Load());
+        Assert.True(store.SetEncrypted(true));
+        Assert.True(NewStore().IsEncrypted);
+    }
+
+    public static bool SystemdCredsIsTheDefault => SystemdCredentialProtector.Instance.EncryptsByDefault;
+
+    [Fact(Skip = "needs systemd-creds from systemd 256 or newer", SkipUnless = nameof(SystemdCredsIsTheDefault))]
+    public void With_systemd_256_or_newer_the_session_is_encrypted_with_systemd_creds_by_default()
+    {
+        var store = new SessionStore(_directory);
+        store.Save(NewSession("refresh-0"));
+
+        Assert.True(store.IsEncrypted);
+        Assert.False(File.Exists(store.FilePath));
+        Assert.DoesNotContain("refresh-0", File.ReadAllText(store.EncryptedFilePath));
+        Assert.Equal("refresh-0", new SessionStore(_directory).Load()!.RefreshToken);
+    }
+
+    [Fact(Skip = "Windows DPAPI", SkipUnless = nameof(IsWindows))]
+    public void On_Windows_the_session_is_encrypted_with_DPAPI_by_default()
+    {
+        var store = new SessionStore(_directory);
+        store.Save(NewSession("refresh-0"));
+
+        Assert.True(store.IsEncrypted);
+        Assert.False(File.Exists(store.FilePath));
+        Assert.DoesNotContain("refresh-0", File.ReadAllText(store.EncryptedFilePath));
+        Assert.Equal("refresh-0", new SessionStore(_directory).Load()!.RefreshToken);
+    }
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
 
     public void Dispose()
     {
@@ -143,12 +266,14 @@ public sealed class SessionStoreTests : IDisposable
         KeyPassphrases = [],
     };
 
-    /// <summary>Stands in for systemd-creds: a random prefix (so every encryption differs) and reversible scrambling.</summary>
+    /// <summary>Stands in for systemd-creds or DPAPI: a random prefix (so every encryption differs) and reversible scrambling.</summary>
     private sealed class FakeProtector : ISessionProtector
     {
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("FAKE");
 
         public bool Fail { get; set; }
+
+        public bool EncryptsByDefault { get; set; }
 
         public int Decryptions { get; private set; }
 

@@ -18,14 +18,14 @@ public sealed class ProtonHttpHandlerTests : IDisposable
     [Fact]
     public async Task Concurrent_refreshes_with_the_same_token_reach_the_server_once()
     {
-        var store = new SessionStore(_directory);
+        var store = new SessionStore(_directory, NoSessionEncryption.Instance);
         store.Save(NewSession("refresh-0"));
 
         var server = new FakeAuthServer("refresh-0");
 
         // Separate handlers and stores stand for separate processes; they only share the file and its lock.
-        var clientA = CreateClient(new SessionStore(_directory), server);
-        var clientB = CreateClient(new SessionStore(_directory), server);
+        var clientA = CreateClient(new SessionStore(_directory, NoSessionEncryption.Instance), server);
+        var clientB = CreateClient(new SessionStore(_directory, NoSessionEncryption.Instance), server);
 
         var responses = await Task.WhenAll(RefreshAsync(clientA, "refresh-0"), RefreshAsync(clientB, "refresh-0"));
 
@@ -38,7 +38,7 @@ public sealed class ProtonHttpHandlerTests : IDisposable
     [Fact]
     public async Task A_refresh_with_the_current_token_is_sent_and_saved()
     {
-        var store = new SessionStore(_directory);
+        var store = new SessionStore(_directory, NoSessionEncryption.Instance);
         store.Save(NewSession("refresh-0"));
         var server = new FakeAuthServer("refresh-0");
 
@@ -54,7 +54,7 @@ public sealed class ProtonHttpHandlerTests : IDisposable
     [Fact]
     public async Task A_failed_refresh_is_recorded_with_its_reason_and_cleared_by_the_next_success()
     {
-        var store = new SessionStore(_directory);
+        var store = new SessionStore(_directory, NoSessionEncryption.Instance);
         store.Save(NewSession("refresh-0"));
         var status = new TokenRefreshStatus();
 
@@ -79,7 +79,7 @@ public sealed class ProtonHttpHandlerTests : IDisposable
     [Fact]
     public async Task Each_session_keeps_its_own_refresh_failure()
     {
-        var store = new SessionStore(_directory);
+        var store = new SessionStore(_directory, NoSessionEncryption.Instance);
         store.Save(NewSession("refresh-0"));
         var failing = new TokenRefreshStatus();
         var fine = new TokenRefreshStatus();
@@ -144,7 +144,7 @@ public sealed class ProtonHttpHandlerTests : IDisposable
             HttpLog = lines.Add,
             HttpLogHeaders = true,
         };
-        var handler = new ProtonHttpHandler(new SessionStore(_directory), new TokenRefreshStatus(), HttpTrace.For(options))
+        var handler = new ProtonHttpHandler(new SessionStore(_directory, NoSessionEncryption.Instance), new TokenRefreshStatus(), HttpTrace.For(options))
         {
             InnerHandler = new StatusServer(HttpStatusCode.OK),
         };

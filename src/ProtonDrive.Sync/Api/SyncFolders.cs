@@ -232,15 +232,17 @@ public sealed class SyncFolders
             return pair;
         }) ?? throw new SyncFolderNotFoundException(idOrLocalPath);
 
-        // A folder that was never synced has no state yet (File.Delete throws when the folder is missing).
+        // A folder that was never synced has no state yet (File.Delete throws when the folder is missing). On Windows a
+        // file another process holds open (a sync still running on this folder) cannot be deleted; the folder is
+        // removed all the same, and the leftover files are never used again: each folder added gets a new ID.
         if (Directory.Exists(_store.Options.SyncStateDirectory))
         {
             foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
             {
-                File.Delete(_store.DatabasePath(removed) + suffix);
+                TryDelete(_store.DatabasePath(removed) + suffix);
             }
 
-            File.Delete(_store.LockPath(removed));
+            TryDelete(_store.LockPath(removed));
         }
 
         new SyncAttention(_store.Options).Clear(removed);
@@ -372,12 +374,21 @@ public sealed class SyncFolders
         return (folder.Uid.ToString(), created);
     }
 
-    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or inside it (local paths, both full).</summary>
+    /// <summary>
+    /// Whether <paramref name="path"/> is <paramref name="folder"/> or inside it (local paths, both full). A first part
+    /// that only starts with two dots (<c>..data</c>) is a folder inside; only <c>..</c> itself leads out. On Windows
+    /// the relative path uses <c>\</c>, and on another drive it is the full path.
+    /// </summary>
     internal static bool IsSameOrInside(string path, string folder)
     {
         var relative = Path.GetRelativePath(folder, path);
-        return relative == "."
-            || (relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative));
+        if (relative == ".")
+        {
+            return true;
+        }
+
+        var first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+        return first != ".." && !Path.IsPathRooted(relative);
     }
 
     internal static bool IsSameOrInsideRemote(string path, string folder)
@@ -386,6 +397,18 @@ public sealed class SyncFolders
     }
 
     private static SyncFolder ToFolder(SyncPair pair) => new(pair.Id, pair.LocalPath, pair.RemotePath, pair.CreatedAt);
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left behind; see Remove.
+        }
+    }
 
     internal static SyncChange ToChange(SyncAction action) =>
         new(Enum.Parse<SyncChangeKind>(action.Kind.ToString()), action.Path, action.TargetPath);

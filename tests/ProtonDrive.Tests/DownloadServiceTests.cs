@@ -206,8 +206,8 @@ public sealed class DownloadServiceTests : IDisposable
 
         var (plan, result) = await Download("/Docs", Out);
 
-        Assert.All(plan.Files, f => Assert.StartsWith(Out + "/", f.LocalPath, StringComparison.Ordinal));
-        Assert.All(plan.FoldersToCreate, f => Assert.StartsWith(Out + "/", f, StringComparison.Ordinal));
+        Assert.All(plan.Files, f => Assert.StartsWith(Out + Path.DirectorySeparatorChar, f.LocalPath, StringComparison.Ordinal));
+        Assert.All(plan.FoldersToCreate, f => Assert.StartsWith(Out + Path.DirectorySeparatorChar, f, StringComparison.Ordinal));
         Assert.True(File.Exists(Path.Join(Out, "__")));
         Assert.True(Directory.Exists(Path.Join(Out, "_")));
         Assert.Equal(0, result.Failed);

@@ -15,6 +15,12 @@ internal static partial class LocalNames
     /// </summary>
     public static string ToLocalName(string remoteName)
     {
+        // First, so they map the same on every OS: Windows trims trailing dots, which would make both "_".
+        if (remoteName is "." or "..")
+        {
+            return remoteName == "." ? "_" : "__";
+        }
+
         var name = OperatingSystem.IsWindows()
             ? WindowsInvalidCharacters().Replace(remoteName, "_")
             : remoteName.Replace('/', '_').Replace('\0', '_');
@@ -28,13 +34,8 @@ internal static partial class LocalNames
             }
         }
 
-        return name switch
-        {
-            "" => "_",
-            "." => "_",
-            ".." => "__",
-            _ => name,
-        };
+        // Empty after the Windows trimming, such as "..." or " ".
+        return name.Length == 0 ? "_" : name;
     }
 
     /// <summary>Throws if <paramref name="path"/> is not strictly inside <paramref name="root"/>.</summary>

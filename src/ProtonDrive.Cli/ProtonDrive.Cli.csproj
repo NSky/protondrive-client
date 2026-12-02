@@ -4,7 +4,10 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>protondrive</AssemblyName>
     <RootNamespace>NSkyLabs.ProtonDrive.Cli</RootNamespace>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Linux systems may not have ICU, so the Linux build does without it. Windows and macOS always have it, and sync needs
+         its Unicode normalization there (macOS ignores it in file names; see LocalNameRules). -->
+    <InvariantGlobalization Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('linux'))">true</InvariantGlobalization>
+    <InvariantGlobalization Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

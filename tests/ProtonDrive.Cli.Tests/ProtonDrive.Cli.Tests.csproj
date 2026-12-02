@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- The in-memory Proton Drive the library tests use. -->
     <Compile Include="../ProtonDrive.Tests/FakeDrive.cs" Link="FakeDrive.cs" />
+    <Compile Include="../ProtonDrive.Tests/UnixFactAttribute.cs" Link="UnixFactAttribute.cs" />
   </ItemGroup>
 
   <ItemGroup>

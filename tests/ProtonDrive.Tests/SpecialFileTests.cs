@@ -12,6 +12,7 @@ namespace NSkyLabs.ProtonDrive.Tests;
 /// reading a FIFO with no writer blocks forever, so a regression hangs instead of failing.
 /// </summary>
 [SupportedOSPlatform("linux")]
+[SupportedOSPlatform("macos")]
 public sealed class SpecialFileTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
@@ -39,7 +40,7 @@ public sealed class SpecialFileTests : IDisposable
 
     // ---- The file type itself ----
 
-    [Fact]
+    [UnixFact]
     public void Each_kind_of_entry_is_recognized()
     {
         var regular = Regular("a.txt");
@@ -57,7 +58,7 @@ public sealed class SpecialFileTests : IDisposable
         Assert.Equal(LocalFileKind.Missing, LocalFileType.Get(Path.Join(regular, "below-a-file")));
     }
 
-    [Fact]
+    [UnixFact]
     public void A_link_to_a_fifo_is_a_link_not_a_fifo()
     {
         var link = Path.Join(_local, "link-to-pipe");
@@ -66,7 +67,7 @@ public sealed class SpecialFileTests : IDisposable
         Assert.Equal(LocalFileKind.SymbolicLink, LocalFileType.Get(link));
     }
 
-    [Fact]
+    [UnixFact]
     public void Names_with_spaces_and_unicode_work()
     {
         Assert.Equal(LocalFileKind.Regular, LocalFileType.Get(Regular("ünï cødé 名前.txt")));
@@ -75,7 +76,7 @@ public sealed class SpecialFileTests : IDisposable
 
     // ---- Upload ----
 
-    [Fact]
+    [UnixFact]
     public async Task A_fifo_or_device_given_as_the_path_is_refused()
     {
         var service = new UploadService(_drive);
@@ -88,7 +89,7 @@ public sealed class SpecialFileTests : IDisposable
         Assert.Equal("/dev/null is a character device, not a regular file or folder.", device.Message);
     }
 
-    [Fact]
+    [UnixFact]
     public async Task A_file_replaced_by_a_fifo_after_the_check_is_not_read()
     {
         Regular("Folder/a.txt");
@@ -108,7 +109,7 @@ public sealed class SpecialFileTests : IDisposable
         Assert.DoesNotContain(_drive.Uploads, u => u.Name == "b.txt");
     }
 
-    [Fact]
+    [UnixFact]
     public async Task A_file_deleted_after_the_check_fails_alone()
     {
         Regular("Folder/a.txt");
@@ -125,7 +126,7 @@ public sealed class SpecialFileTests : IDisposable
 
     // ---- Sync ----
 
-    [Fact]
+    [UnixFact]
     public void The_sync_scan_leaves_special_files_alone()
     {
         Regular("a.txt");

@@ -71,14 +71,30 @@ The development build is `src/ProtonDrive.Cli/bin/Debug/net10.0/protondrive`.
 | `sudo make install` / `sudo make uninstall` | Install or remove it system-wide (`PREFIX`, `DESTDIR`) |
 | `make dist` | Also pack the release archive `artifacts/protondrive-<version>-<rid>.tar.gz` |
 | `make packages` | After `make`, build the `.deb` and `.rpm` into `artifacts/` with [nfpm](https://nfpm.goreleaser.com) (`packaging/nfpm/nfpm.yaml`; `packaging/nfpm/install-nfpm.sh <dir>` fetches the pinned version, then pass `NFPM=<dir>/nfpm`) |
+| `make portable RID=<rid>` | Build the Windows or macOS archive `artifacts/protondrive-<version>-<rid>.zip` (`win-x64`, `win-arm64`) or `.tar.gz` (`osx-x64`, `osx-arm64`): the program, its two native libraries, README, docs and LICENSE. It cross-builds from Linux; the SDK signs the macOS program ad hoc, as Apple Silicon requires (needs `zip` for Windows) |
 | `make test` | Run the unit tests (sync planner, session refresh) |
+
+## Tests
+
+`.github/workflows/tests.yml` runs both test projects on Linux (Ubuntu 22.04), macOS and Windows, each on x64 and
+arm64. It runs when a pull request is opened, updated or reopened and changes the code, its tests or the build
+settings; by hand on any branch (Actions tab, **Tests**, **Run workflow**, or
+`gh workflow run tests.yml --ref <branch>`); and from the release workflow. Tests that need something only some systems have skip themselves elsewhere:
+`[UnixFact]` (FIFOs, sockets, Unix permissions) runs on Linux and macOS, the Windows-only tests skip elsewhere, and
+the systemd-creds test needs systemd 256 or newer (so it runs on developers' machines, not on the Ubuntu 22.04
+runners).
 
 ## Releases
 
 Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
-`.github/workflows/release.yml`. It builds and tests x86-64 and ARM64 archives on Ubuntu 22.04, smoke-tests the
-installer, builds the `.deb` and `.rpm` and smoke-tests them (the `.deb` on the runner, the `.rpm` in a Fedora
-container), and publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
+`.github/workflows/release.yml`. It first checks that the tag matches the version and that the changelog has the
+release's section, then runs the tests on every platform (`.github/workflows/tests.yml`, above). Only then does it
+build, all on one Ubuntu runner type, since nothing depends on the machine that builds: the Linux x86-64 and ARM64
+archives with their `.deb` and `.rpm` (`make dist`, `make packages`), and the Windows and macOS archives
+(`make portable`). Each platform's files are then smoke-tested on that platform's own runner, as a user downloads
+them: every archive runs `version`, `help` and `session status`; on Linux (Ubuntu 22.04, the oldest supported base)
+also the installer, the `.deb` on the runner and the `.rpm` in a Fedora container; on Apple Silicon also the code
+signatures. It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).
 

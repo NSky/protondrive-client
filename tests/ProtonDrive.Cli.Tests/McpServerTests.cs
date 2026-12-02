@@ -8,7 +8,8 @@ namespace NSkyLabs.ProtonDrive.Cli.Tests;
 [Collection(ConsoleCollection.Name)]
 public sealed class McpServerTests : IDisposable
 {
-    private readonly string _temp = Directory.CreateTempSubdirectory("protondrive-mcp-tests-").FullName;
+    // Resolved, as the server resolves --local-dir: /private/var on macOS, long names on Windows.
+    private readonly string _temp = McpPaths.RealPath(Directory.CreateTempSubdirectory("protondrive-mcp-tests-").FullName)!;
     private readonly FakeDrive _drive = new();
 
     public McpServerTests()
@@ -141,6 +142,37 @@ public sealed class McpServerTests : IDisposable
         Assert.Equal(real, paths.LocalDirectory);
         Assert.Equal(Path.Join(real, "a"), paths.Local("a"));
     }
+
+    [Fact(Skip = "Windows paths", SkipUnless = nameof(IsWindows))]
+    public void On_Windows_case_is_ignored_and_other_drives_shares_and_junctions_are_refused()
+    {
+        var inside = Directory.CreateDirectory(Path.Join(_temp, "inside")).FullName;
+        var outside = Directory.CreateDirectory(Path.Join(_temp, "outside")).FullName;
+        var junction = Path.Join(inside, "junction");
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", junction, outside]) { RedirectStandardOutput = true })!)
+        {
+            mklink.WaitForExit();
+            Assert.Equal(0, mklink.ExitCode);
+        }
+
+        try
+        {
+            var paths = new McpPaths(null, inside);
+
+            Assert.Equal(Path.Join(inside, "a.txt"), paths.Local(inside.ToUpperInvariant() + @"\a.txt"), ignoreCase: true);
+            Assert.Throws<McpPathException>(() => paths.Local(@"C:\Windows\win.ini"));
+            Assert.Throws<McpPathException>(() => paths.Local(@"\\server\share\x"));
+            Assert.Throws<McpPathException>(() => paths.Local(@"junction\secret"));
+            Assert.Throws<McpUsageException>(() => new McpPaths(null, @"C:\"));
+        }
+        finally
+        {
+            // Removes only the junction: a recursive delete of the temporary folder fails on it.
+            Directory.Delete(junction);
+        }
+    }
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
 
     [Fact]
     public void The_local_folder_must_exist_and_not_be_the_file_system_root()

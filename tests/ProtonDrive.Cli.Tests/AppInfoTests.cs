@@ -19,4 +19,12 @@ public sealed class AppInfoTests
         Assert.Equal(AppInfo.ProtonAppVersion, options.AppVersion);
         Assert.Equal(AppInfo.UserAgent, options.UserAgent);
     }
+
+    [Fact]
+    public void The_user_agent_names_the_OS_and_architecture()
+    {
+        var os = OperatingSystem.IsLinux() ? "linux" : OperatingSystem.IsWindows() ? "windows" : "macos";
+
+        Assert.Matches($@"^protondrive/\d+\.\d+\.\d+ \({os}; (x64|arm64)\)$", AppInfo.UserAgent);
+    }
 }

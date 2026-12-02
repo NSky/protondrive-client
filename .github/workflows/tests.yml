@@ -1,0 +1,92 @@
+name: Tests
+
+# Runs both test projects on every platform: Linux, macOS and Windows, each on x64 and arm64. It runs when a pull
+# request is opened, updated or reopened and changes the code, its tests or the build settings; by hand from the
+# Actions tab on any branch; and from release.yml, which builds nothing until every platform passes.
+#
+# Linux runs on Ubuntu 22.04, the oldest system the release supports (glibc 2.34). Tests that need something only
+# some systems have skip themselves elsewhere: [UnixFact] (FIFOs, sockets, Unix permissions) runs on Linux and macOS,
+# the Windows-only tests skip elsewhere, and the systemd-creds test needs systemd 256 or newer.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - src/**
+      - tests/**
+      - Directory.Build.props
+      - nuget.config
+      - ProtonDrive.slnx
+      - .gitattributes
+      - .github/workflows/tests.yml
+
+permissions:
+  contents: read
+  packages: read
+
+# A new push to a pull request cancels its older run. github.workflow is the caller's name when release.yml calls
+# this, so a release never cancels a pull request's run or the other way round.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      NUGET_GITHUB_USER: ${{ github.repository_owner }}
+      NUGET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            os: ubuntu-22.04
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
+          - rid: osx-x64
+            os: macos-15-intel
+          - rid: osx-arm64
+            os: macos-15
+          - rid: win-x64
+            os: windows-2025
+          - rid: win-arm64
+            os: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the .NET architecture
+        run: |
+          sdk_rid=$(dotnet --info | sed -n 's/^ *RID: *//p' | head -n 1 | tr -d '\r')
+          echo ".NET runs as ${sdk_rid}"
+          if [ "${sdk_rid}" != "${{ matrix.rid }}" ]; then
+            echo "::error::The .NET SDK runs as ${sdk_rid}, not ${{ matrix.rid }}."
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          dotnet build tests/ProtonDrive.Tests -c Release
+          dotnet build tests/ProtonDrive.Cli.Tests -c Release
+
+      - name: Library tests
+        run: dotnet run --project tests/ProtonDrive.Tests -c Release --no-build
+
+      - name: CLI tests
+        run: dotnet run --project tests/ProtonDrive.Cli.Tests -c Release --no-build

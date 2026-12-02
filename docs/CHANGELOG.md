@@ -3,6 +3,34 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- **Windows and macOS builds (preview).** Each release also has `protondrive-<version>-win-x64.zip`,
+  `-win-arm64.zip`, `-osx-x64.tar.gz` and `-osx-arm64.tar.gz`: unpack and run, no installer. The commands and the MCP
+  server work; there is no background service yet. On Windows the saved login is encrypted with DPAPI by default.
+  The files are not signed by a publisher, so SmartScreen and Gatekeeper warn about them.
+
+### Fixed
+
+- **Sync no longer mixes up names that differ only in letter case.** On a local folder that ignores case (a FAT,
+  exFAT or NTFS drive), `Notes.txt` and `notes.txt` on Proton Drive could end up as one local file. Every pass now
+  checks how the local file system compares names, leaves such items unchanged on both sides with a warning, and
+  syncs a rename that only changes case as a rename.
+
+- **`session status` says when no login is saved,** and where the next one goes, instead of describing a file that
+  does not exist.
+
+### Changed
+
+- **New logins are encrypted with systemd-creds by default on Linux** with systemd 256 or newer, as they are with
+  DPAPI on Windows. Each command then takes about 1.5 seconds longer to start. A login saved as a plain file
+  before stays plain until `protondrive session encrypt`; `protondrive session decrypt` turns it off for later logins
+  too. If encrypting a new login fails, it is saved as a plain file.
+- **The `User-Agent` names the OS and architecture,** such as `protondrive/0.4.0 (linux; x64)`, instead of
+  `(Unix)`.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

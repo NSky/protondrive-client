@@ -19,7 +19,30 @@ public sealed class ProtonDriveOptionsTests : IDisposable
         var options = ProtonDriveOptions.ForUser("my-app", "external-drive-myapp@1.0.0-stable", "my-app/1.0");
 
         Assert.Equal("my-app", Path.GetFileName(options.ConfigDirectory));
-        Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
+
+        // Linux: ~/.config/my-app and $XDG_STATE_HOME/my-app. Elsewhere: <local application data>/my-app and its
+        // state folder; on Windows never the roaming %APPDATA%.
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal("my-app", Path.GetFileName(options.StateDirectory));
+        }
+        else
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Assert.Equal(Path.Join(local, "my-app"), options.ConfigDirectory);
+            Assert.Equal(Path.Join(local, "my-app", "state"), options.StateDirectory);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.False(options.ConfigDirectory.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.EndsWith(Path.Join("Library", "Application Support", "my-app"), options.ConfigDirectory, StringComparison.Ordinal);
+        }
+
         Assert.NotEqual(options.ConfigDirectory, options.StateDirectory);
         Assert.Equal("external-drive-myapp@1.0.0-stable", options.AppVersion);
         Assert.Equal("my-app/1.0", options.UserAgent);

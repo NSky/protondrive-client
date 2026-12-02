@@ -60,7 +60,7 @@ folders and built-in MCP server for AI assistants.
 | **AI assistants** (MCP server) | ❌ | ✅ |
 | **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
 | **Saved login encrypted** | ✅ | ✅ |
-| **Windows and macOS** | ✅ | ❌ |
+| **Windows and macOS** | ✅ | Preview: commands and MCP, no background service |
 | **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install
@@ -89,6 +89,18 @@ against `SHA256SUMS`):
 ```bash
 tar -xzf protondrive-0.2.0-linux-x64.tar.gz
 sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --prefix /usr is also possible
+```
+
+**On Windows and macOS (preview)**, download `protondrive-<version>-win-x64.zip` (or `-win-arm64.zip`) or
+`protondrive-<version>-osx-arm64.tar.gz` (Apple Silicon; `-osx-x64.tar.gz` for Intel Macs), check it against
+`SHA256SUMS`, unpack it anywhere and add that folder to your `PATH`. The commands and the MCP server work, and the
+saved login is encrypted with DPAPI by default on Windows. `sync --watch` runs only while its terminal is open:
+there is no background service, automatic start or desktop notification yet. The files are not signed by a
+publisher, so Windows SmartScreen warns on first run ("More info", then "Run anyway"), and macOS refuses a
+downloaded copy until you clear its quarantine flag:
+
+```bash
+xattr -dr com.apple.quarantine protondrive-0.4.0-osx-arm64
 ```
 
 **From source** (needs the prerequisites in [BUILDING.md](docs/BUILDING.md)):
@@ -149,10 +161,11 @@ protondrive sync                               # one pass over all synced folder
 ```
 
 > [!WARNING]
-> Sync keeps you signed in, and anyone who gets a copy of the saved login (`~/.config/protondrive/session.json`)
-> can reach and decrypt your files until you run `protondrive logout`. To be on the safer side, encrypt it: a copy
-> is then useless on another computer or to another user. It needs systemd 256 or newer, and background sync keeps
-> working, also after a reboot:
+> Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you
+> run `protondrive logout`. With systemd 256 or newer it is encrypted by default (`~/.config/protondrive/session.cred`),
+> so a copy is useless on another computer or to another user, and background sync keeps working, also after a
+> reboot. `protondrive session status` shows how yours is stored; if it is a plain file (`session.json`, saved by an
+> older version), encrypt it:
 >
 > ```bash
 > protondrive session encrypt
@@ -293,18 +306,25 @@ Safeguards, each of which only takes power away:
 | Sync state databases and locks | `~/.local/state/protondrive/sync/` (`$XDG_STATE_HOME`) |
 | Downloads in progress, local trash | `<synced folder>/.protondrive/` |
 
+On Windows the first two are in `%LOCALAPPDATA%\protondrive\` and the sync state in its `state\sync\` subfolder;
+on macOS in `~/Library/Application Support/protondrive/` and its `state/sync/`. On Windows the session is
+`session.cred`, encrypted with DPAPI (bound to your Windows user) unless you turn that off with
+`protondrive session decrypt`.
+
 Your password itself is never stored. The session file, however, is as good as a login: its tokens give access
 to the account, and the key passphrases decrypt your files. Keep `~/.config/protondrive` out of backups and dotfile
 repositories, and if the file is ever copied or shared, run `protondrive logout` (which ends the session on the
 server) and log in again.
 
-**Encrypting the session.** `protondrive session encrypt` encrypts it with `systemd-creds` (systemd 256 or newer),
-using a key held by the system, and by the TPM when the computer has one, and bound to your user. A copy of
+**Encrypting the session.** With systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
+default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
+encrypting fails, the login is saved as a plain file instead. A login saved as a plain file before (by an older
+version, or on an older systemd) stays plain until you run `protondrive session encrypt`. A copy of
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,
 so with encryption on every command starts that much later (the watch service only at startup). Logging out and in
-again keeps it encrypted. `protondrive session decrypt` turns it off, and `protondrive session status` shows which
-it is.
+again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, and
+`protondrive session status` shows which it is.
 
 This protects copies of the file, not your running account: programs running as you can still ask systemd to
 decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled system),
@@ -319,6 +339,7 @@ refreshing again.
 
 Requests carry `x-pm-appversion: external-drive-nsky_protondrive@<version>-stable`, as required by
 Proton's [third-party usage guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects).
+The `User-Agent` is `protondrive/<version> (<os>; <architecture>)`, for example `protondrive/0.4.0 (linux; x64)`.
 
 ## Disclaimer
 

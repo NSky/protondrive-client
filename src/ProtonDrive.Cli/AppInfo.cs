@@ -22,7 +22,19 @@ internal static class AppInfo
     /// </summary>
     public static string ProtonAppVersion { get; } = $"external-drive-nsky_protondrive@{Version}-stable";
 
-    public static string UserAgent { get; } = $"{CommandName}/{Version} ({Environment.OSVersion.Platform})";
+    /// <summary>
+    /// Names the OS and architecture, such as <c>protondrive/0.4.0 (linux; x64)</c>, so each platform's client can be
+    /// told apart (<see cref="Environment.OSVersion"/> says "Unix" for both Linux and macOS).
+    /// </summary>
+    public static string UserAgent { get; } =
+        $"{CommandName}/{Version} ({OSName}; {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()})";
+
+    private static string OSName =>
+        OperatingSystem.IsLinux() ? "linux"
+        : OperatingSystem.IsWindows() ? "windows"
+        : OperatingSystem.IsMacOS() ? "macos"
+        : OperatingSystem.IsFreeBSD() ? "freebsd"
+        : "unknown";
 
     /// <summary>
     /// The options for the current user: <c>~/.config/protondrive</c>, <c>~/.local/state/protondrive</c> and this

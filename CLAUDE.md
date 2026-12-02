@@ -20,6 +20,7 @@ dotnet run --project tests/ProtonDrive.Tests -- -class "*SyncPlannerTests"   # o
 dotnet run --project tests/ProtonDrive.Tests -- -method "*SomeTestName"      # one test
 make                                                  # self-contained single-file release into artifacts/
 make dist                                             # also the release .tar.gz
+make portable RID=win-x64                             # Windows (.zip) or macOS (.tar.gz) archive, cross-built
 ```
 
 Each test project is an xunit v3 executable, so it runs with `dotnet run` and takes xunit's own filter flags.
@@ -70,7 +71,11 @@ reads the SDK nodes directly, for details the API does not carry.
 
 The libraries take their folders and identity from `ProtonDriveOptions` (Core): the config folder (session,
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
-`ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders.
+`ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
+Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
+The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+ (a new login falls back to plain if encrypting fails),
+DPAPI on Windows by default (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
+only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.
 The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
 once with `AppInfo.ForThisUser()` and passes them down; `AuthenticatedContext.Options` and `SyncPairStore.Options`
 carry them on, so another app (or a test, on temporary folders) can keep its data elsewhere. The libraries never
@@ -121,12 +126,16 @@ Sync invariants worth preserving (`docs/SYNC.md` has the full rules):
 - An edit wins over a deletion.
 - Conflicts keep both versions.
 - Proton Docs and Sheets have no content blocks, so they are skipped.
+- Paths compare ordinally, but the local file system may not: `LocalNameRules.Probe` finds out each pass whether it
+  ignores case or Unicode normalization, and `NameClashes` leaves out paths that would become one local entry
+  (unless a planned move is a case-only rename). Local renames go through `LocalMove.Rename`.
 - Only regular files are ever read. .NET shows FIFOs, sockets and devices as ordinary files, so check
-  `LocalFileType` (`Core/IO/`, `statx`) before reading a local file; reading a FIFO blocks forever.
+  `LocalFileType` (`Core/IO/`: `statx` on Linux, `lstat` on macOS, file attributes on Windows) before reading a
+  local file; reading a FIFO blocks forever.
 
 **Deployment model**: installed system-wide as root, but sync runs as per-user systemd **user** units (templates
 in `packaging/systemd/*.in`, installed by `packaging/install.sh` or `make install`; `ServiceCommand` only enables them). Per-user data lives in `~/.config/protondrive/`
-(`session.json`, or `session.cred` when encrypted with systemd-creds via `session encrypt`; `sync.json`) and
+(`session.json`, or `session.cred` when encrypted with systemd-creds, the default with systemd 256+; `sync.json`) and
 `~/.local/state/protondrive/sync/`. Several processes can share one session
 (they coordinate through `session.lock`).
 
@@ -146,8 +155,11 @@ Exit codes the units rely on:
 - `README.md` documents behaviour in detail, with each command's rules in `docs/COMMANDS.md`, the sync rules in `docs/SYNC.md` and the MCP server in `docs/MCP.md`
   (all installed with the README) and building, packages, releases and projects in `docs/BUILDING.md`. The other docs are in `docs/` too
   (`CHANGELOG.md`, `SECURITY-REVIEW.md`); `CLAUDE.md` stays at the root, where Claude Code reads it. Update them along with behaviour changes.
-- Pushing tag `v<version>` runs `.github/workflows/release.yml`: it builds and tests linux-x64 and linux-arm64,
-  builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), publishes the GitHub release,
+- `.github/workflows/tests.yml` runs both test projects on linux, osx and win, x64 and arm64, for pull requests that
+  change code or tests, by hand on any branch, and from the release workflow.
+- Pushing tag `v<version>` runs `.github/workflows/release.yml`: it checks the tag and changelog, runs `tests.yml`,
+  builds all six platforms on Ubuntu in one matrix (`make dist` and `make packages` with `packaging/nfpm/` for linux,
+  `make portable` for win and osx), smoke-tests each platform's files on its own runner, publishes the GitHub release,
   and updates the AUR package via `packaging/aur/update-aur.sh`.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the
   `Proton.Cryptography` package on the same feed. It runs weekly and publishes the next patch version when upstream
