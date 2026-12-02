@@ -88,12 +88,13 @@ runners).
 
 Pushing a tag `v<version>` (matching `<Version>` in `Directory.Build.props`) runs
 `.github/workflows/release.yml`. It first checks that the tag matches the version and that the changelog has the
-release's section, then runs the tests on every platform (`.github/workflows/tests.yml`, below). Only then does it
-build the x86-64 and ARM64 Linux archives on Ubuntu 22.04, smoke-test the
-installer, build the `.deb` and `.rpm` and smoke-test them (the `.deb` on the runner, the `.rpm` in a Fedora
-container). It also cross-builds the Windows and macOS archives on Ubuntu (`make portable`) and smoke-tests each on
-its own runner (Windows x64 and ARM64, macOS Intel and Apple Silicon: the Apple Silicon signatures, `version`, `help` and
-`session status`). It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
+release's section, then runs the tests on every platform (`.github/workflows/tests.yml`, above). Only then does it
+build, all on one Ubuntu runner type, since nothing depends on the machine that builds: the Linux x86-64 and ARM64
+archives with their `.deb` and `.rpm` (`make dist`, `make packages`), and the Windows and macOS archives
+(`make portable`). Each platform's files are then smoke-tested on that platform's own runner, as a user downloads
+them: every archive runs `version`, `help` and `session status`; on Linux (Ubuntu 22.04, the oldest supported base)
+also the installer, the `.deb` on the runner and the `.rpm` in a Fedora container; on Apple Silicon also the code
+signatures. It publishes them all with `SHA256SUMS` as a GitHub release (not marked as a pre-release). For the workflow to read the `Proton.*`
 packages, each of the four packages must grant this repository read access (package settings, **Manage Actions
 access**).
 

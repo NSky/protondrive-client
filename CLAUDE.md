@@ -158,9 +158,8 @@ Exit codes the units rely on:
 - `.github/workflows/tests.yml` runs both test projects on linux, osx and win, x64 and arm64, for pull requests that
   change code or tests, by hand on any branch, and from the release workflow.
 - Pushing tag `v<version>` runs `.github/workflows/release.yml`: it checks the tag and changelog, runs `tests.yml`,
-  then builds linux-x64 and linux-arm64,
-  builds and smoke-tests the `.deb` and `.rpm` (`make packages`, `packaging/nfpm/`), cross-builds the Windows and macOS
-  archives (`make portable`) and smoke-tests them on their own runners, publishes the GitHub release,
+  builds all six platforms on Ubuntu in one matrix (`make dist` and `make packages` with `packaging/nfpm/` for linux,
+  `make portable` for win and osx), smoke-tests each platform's files on its own runner, publishes the GitHub release,
   and updates the AUR package via `packaging/aur/update-aur.sh`.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the
   `Proton.Cryptography` package on the same feed. It runs weekly and publishes the next patch version when upstream
