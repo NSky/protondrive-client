@@ -122,7 +122,7 @@ internal sealed class ConsoleSyncObserver(bool showProgress, bool quietWhenUpToD
         }
 
         var transfer = _progress.StartFile(
-            (action.IsDownload ? "↓ " : "↑ ") + action.Path,
+            (action.IsDownload ? Glyphs.Download : Glyphs.Upload) + " " + action.Path,
             action.TransferSize,
             action.IsDownload ? "Downloaded" : "Uploaded");
 
@@ -189,7 +189,7 @@ internal sealed class ConsoleSyncObserver(bool showProgress, bool quietWhenUpToD
                 var held = result.HeldDeletions > 0 ? Ansi.Conflict($"; {result.HeldDeletions} deletion(s) waiting for confirmation") : string.Empty;
                 var conflicts = Volatile.Read(ref _conflictsThisPass);
                 var conflictNote = conflicts > 0
-                    ? Ansi.Conflict($"; {conflicts} conflict(s): both versions kept, the local one as \"name (conflict …)\"")
+                    ? Ansi.Conflict($"; {conflicts} conflict(s): both versions kept, the local one as \"name (conflict {Glyphs.Ellipsis})\"")
                     : string.Empty;
                 Console.Error.WriteLine(result.Failed == 0
                     ? Ansi.Success($"{Describe(pair)}: synced ({result.Succeeded} change(s))") + conflictNote + held
@@ -211,7 +211,7 @@ internal sealed class ConsoleSyncObserver(bool showProgress, bool quietWhenUpToD
         }
     }
 
-    public static string Describe(SyncPair pair) => $"{pair.LocalPath} ⇄ {pair.RemotePath}";
+    public static string Describe(SyncPair pair) => $"{pair.LocalPath} {Glyphs.Sync} {pair.RemotePath}";
 
     private static string RemotePathOf(SyncPair pair, string path) => pair.RemotePath.TrimEnd('/') + "/" + path;
 

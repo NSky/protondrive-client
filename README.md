@@ -172,6 +172,9 @@ protondrive sync --dry-run                     # show what the first sync would 
 protondrive sync                               # one pass over all synced folders
 ```
 
+On Windows the local folder uses backslashes, and the Proton Drive folder still uses `/`:
+`protondrive sync add C:\Users\you\Proton /Backup/Laptop`.
+
 > [!WARNING]
 > Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you
 > run `protondrive logout`. With systemd 256 or newer it is encrypted by default (`~/.config/protondrive/session.cred`),
@@ -335,8 +338,8 @@ version, or on an older systemd) stays plain until you run `protondrive session 
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,
 so with encryption on every command starts that much later (the watch service only at startup). Logging out and in
-again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, and
-`protondrive session status` shows which it is.
+again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, after a warning and a
+y/N question (`--yes` skips them), and `protondrive session status` shows which it is.
 
 This protects copies of the file, not your running account: programs running as you can still ask systemd to
 decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled system),

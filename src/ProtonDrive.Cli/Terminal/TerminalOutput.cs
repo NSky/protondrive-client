@@ -19,7 +19,7 @@ namespace NSkyLabs.ProtonDrive.Cli.Terminal;
 internal static class TerminalOutput
 {
     // The SGR parameters Ansi and the help text use; anything else (cursor movement, titles, hidden text) is escaped.
-    private static readonly HashSet<string> AllowedSgr = ["0", "1", "2", "31", "32", "33", "36", "1;31", "1;33"];
+    internal static readonly HashSet<string> AllowedSgr = ["0", "1", "2", "31", "32", "33", "36", "90", "1;31", "1;33", Ansi.HeadingCode];
 
     [ThreadStatic]
     private static bool t_trusted;
@@ -69,13 +69,13 @@ internal static class TerminalOutput
 
     /// <summary>
     /// Escapes C0 and C1 control characters, DEL, and the invisible characters that reorder or break text (bidi
-    /// controls, line and paragraph separators). With <paramref name="keepLayout"/>, line feeds, tabs and the allowed
-    /// color codes are kept.
+    /// controls, line and paragraph separators). With <paramref name="keepLayout"/>, line feeds, Windows line breaks
+    /// (CR LF: Environment.NewLine there, which WriteLine adds), tabs and the allowed color codes are kept.
     /// </summary>
     internal static string Escape(string text, bool keepLayout)
     {
         var i = 0;
-        while (i < text.Length && !NeedsEscape(text[i], keepLayout))
+        while (i < text.Length && !VisibleText.NeedsEscapeAt(text, i, keepLayout))
         {
             i++;
         }
@@ -95,16 +95,18 @@ internal static class TerminalOutput
                 result.Append(text, i, length);
                 i += length - 1;
             }
-            else
+            else if (VisibleText.NeedsEscapeAt(text, i, keepLayout))
             {
                 VisibleText.AppendEscaped(result, c, keepLayout);
+            }
+            else
+            {
+                result.Append(c);
             }
         }
 
         return result.ToString();
     }
-
-    private static bool NeedsEscape(char c, bool keepLayout) => VisibleText.NeedsEscape(c, keepLayout);
 
     /// <summary>ESC [ params m, with params one of <see cref="AllowedSgr"/>.</summary>
     private static bool TryMatchAllowedSgr(string text, int start, out int length)
@@ -131,7 +133,7 @@ internal static class TerminalOutput
     }
 
     /// <summary>Escapes what is written, unless it is written through <see cref="WriteTrusted"/>.</summary>
-    private sealed class FilteringWriter(TextWriter inner) : TextWriter
+    internal sealed class FilteringWriter(TextWriter inner) : TextWriter
     {
         public override Encoding Encoding => inner.Encoding;
 

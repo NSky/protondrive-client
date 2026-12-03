@@ -25,6 +25,10 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
     cts.Cancel();
 });
 
+// On Windows: escape codes (colors, live displays) and UTF-8 output, put back at exit. First, since setting the
+// encoding replaces Console.Out, which the writers below wrap.
+using var consoleSupport = ConsoleSupport.Initialize();
+
 // Names from Proton Drive and the disk must not control the terminal (escape sequences in file names).
 TerminalOutput.Install();
 
@@ -329,11 +333,8 @@ static string DescribeApiError(ProtonDriveApiException ex)
 
 static void PrintHelp(ProtonDriveOptions options)
 {
-    // Bold headings on a terminal; plain text when piped or with NO_COLOR.
-    var bold = !Console.IsOutputRedirected
-        && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"))
-        && Environment.GetEnvironmentVariable("TERM") != "dumb";
-    string H(string text) => bold ? $"\u001b[1m{text}\u001b[0m" : text;
+    // Colored headings on a terminal; plain text when piped or with NO_COLOR.
+    static string H(string text) => Ansi.Heading(text);
 
     var name = AppInfo.CommandName;
     var notice = string.Join(Environment.NewLine, AppInfo.Disclaimer.Split('\n').Select(line => "  " + line.TrimEnd('\r')));
@@ -372,10 +373,16 @@ static void PrintHelp(ProtonDriveOptions options)
               -y, --yes                 do not ask first
 
         {H("Sync")}
-          sync add <folder> <path>    Start syncing a local folder with a folder on Proton Drive
-          sync remove <folder|id>     Stop syncing a folder; no files are changed
+          sync add <local-folder> <drive-folder>
+                                      Start syncing a folder on this computer with a folder in My files on
+                                      Proton Drive; either is created if missing. The Proton Drive folder
+                                      always starts with / and uses /, on every system:
+                                        Linux, macOS:  sync add ~/Proton /Backup/Laptop
+                                        Windows:       sync add C:\Users\you\Proton /Backup/Laptop
+          sync remove <local-folder|id>
+                                      Stop syncing a folder; no files are changed
           sync list                   Show synced folders and their last sync (also: sync status)
-          sync [<folder|id>]          Sync all folders, or one, once
+          sync [<local-folder|id>]    Sync all folders, or one, once
               --watch                   keep syncing until stopped
               -n, --dry-run             only show what would be done
               --force                   skip the safety checks for large deletions

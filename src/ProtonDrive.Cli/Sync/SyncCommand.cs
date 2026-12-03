@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using NSkyLabs.ProtonDrive.Cli.Notifications;
 using NSkyLabs.ProtonDrive.Cli.Service;
+using NSkyLabs.ProtonDrive.Cli.Terminal;
 using NSkyLabs.ProtonDrive.Sync;
 using NSkyLabs.ProtonDrive.Sync.State;
 using Proton.Drive.Sdk.Nodes;
@@ -30,11 +31,15 @@ internal static class SyncCommand
 
     public const string Usage = """
         Usage:
-          protondrive sync add <local-folder> <remote-folder>
+          protondrive sync add <local-folder> <drive-folder>
           protondrive sync remove <local-folder|id>
           protondrive sync list
           protondrive sync status
           protondrive sync [<local-folder|id>] [--watch] [--dry-run] [--force] [--no-progress]
+
+        <local-folder> is on this computer; <drive-folder> is in My files on Proton Drive and always uses /:
+          Linux, macOS:  protondrive sync add ~/Proton /Backup/Laptop
+          Windows:       protondrive sync add C:\Users\you\Proton /Backup/Laptop
         """;
 
     public static async Task<int> RunAsync(ProtonDriveAccount account, string[] args, CancellationToken cancellationToken)
@@ -108,7 +113,7 @@ internal static class SyncCommand
         }
 
         var folder = added.Folder;
-        Console.WriteLine($"Added {folder.LocalPath} ⇄ {folder.RemotePath} (id {folder.Id}).");
+        Console.WriteLine($"Added {folder.LocalPath} {Glyphs.Sync} {folder.RemotePath} (id {folder.Id}).");
         if (added.CreatedRemoteFolder)
         {
             Console.WriteLine($"Created {folder.RemotePath} on Proton Drive.");
@@ -142,7 +147,7 @@ internal static class SyncCommand
             throw new SyncUsageException($"No sync pair matches '{idOrPath}'. See '{AppInfo.CommandName} sync list'.");
         }
 
-        Console.WriteLine($"Removed {removed.LocalPath} ⇄ {removed.RemotePath}. No files were changed on either side.");
+        Console.WriteLine($"Removed {removed.LocalPath} {Glyphs.Sync} {removed.RemotePath}. No files were changed on either side.");
         return 0;
     }
 
@@ -151,7 +156,7 @@ internal static class SyncCommand
         var pairs = store.Load();
         if (pairs.Count == 0)
         {
-            Console.WriteLine($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'.");
+            Console.WriteLine($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'.");
             return 0;
         }
 
@@ -225,7 +230,7 @@ internal static class SyncCommand
         var pairs = store.Load();
         if (pairs.Count == 0)
         {
-            throw new SyncUsageException($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'.");
+            throw new SyncUsageException($"No folders are synced. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'.");
         }
 
         if (idOrPath is null)

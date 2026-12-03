@@ -10,7 +10,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `login [-u <name>]` | Sign in; password, 2FA code and mailbox password are prompted |
 | `whoami` | Show the signed-in account and check that the keys unlock |
 | `logout` | End the session on the server and delete the local session |
-| `session status`, `session encrypt`, `session decrypt` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+), or store it as a plain file again |
+| `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+) or Windows DPAPI, or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required) |
 | `ls [path]` | List one level of a folder in My files (default: the root) |
 | `info <remote-path>...` | Show everything Proton Drive knows about a file or folder (also: `stat`) |
 | `download <remote-path> <local-folder> [--no-progress]` | Download a file or a folder |
@@ -19,7 +19,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `move <source>... <destination>` | Move files or folders into a folder, or move or rename one item |
 | `rename <remote-path> <new-name>` | Rename a file or folder, keeping it in its folder (also: `ren`) |
 | `delete <remote-path>... [-r] [--permanent] [-y]` | Move files or folders to the Proton Drive trash, or delete them permanently |
-| `sync add <local-folder> <remote-folder>` | Keep a local folder and a remote folder in sync |
+| `sync add <local-folder> <drive-folder>` | Keep a folder on this computer and a folder in My files on Proton Drive in sync; either is created if missing. The Proton Drive folder always uses `/`: `sync add ~/Proton /Backup/Laptop` on Linux and macOS, `sync add C:\Users\you\Proton /Backup/Laptop` on Windows |
 | `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed |
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |

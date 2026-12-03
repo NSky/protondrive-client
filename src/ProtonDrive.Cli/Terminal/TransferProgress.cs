@@ -38,7 +38,7 @@ internal sealed class TransferProgress : IAsyncDisposable
         _totalFiles = totalFiles;
         _totalBytes = totalBytes;
         _enabled = enabled;
-        _interactive = enabled && !Console.IsErrorRedirected;
+        _interactive = enabled && ConsoleSupport.ErrorEscapes;
         _activitySuspension = _interactive ? ActivityStatus.Suspend() : null;
         _renderLoop = _interactive ? RenderLoopAsync(_stopRendering.Token) : Task.CompletedTask;
     }
@@ -254,12 +254,14 @@ internal sealed class TransferProgress : IAsyncDisposable
     /// <summary>Keeps the end of a path, which holds the file name.</summary>
     private static string ShortenStart(string text, int width)
     {
-        return text.Length <= width ? text : "…" + text[^Math.Max(0, width - 1)..];
+        var ellipsis = Glyphs.Ellipsis;
+        return text.Length <= width ? text : ellipsis + text[^Math.Max(0, width - ellipsis.Length)..];
     }
 
     private static string Truncate(string line, int width)
     {
-        return line.Length <= width ? line : line[..Math.Max(0, width - 1)] + "…";
+        var ellipsis = Glyphs.Ellipsis;
+        return line.Length <= width ? line : line[..Math.Max(0, width - ellipsis.Length)] + ellipsis;
     }
 
     private static int GetConsoleWidth()
