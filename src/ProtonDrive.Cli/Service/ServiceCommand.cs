@@ -7,7 +7,8 @@ namespace NSkyLabs.ProtonDrive.Cli.Service;
 internal sealed class ServiceException(string message) : Exception(message);
 
 /// <summary>
-/// <c>service enable|disable|status</c>: runs the sync in the background as a systemd <em>user</em> service.
+/// <c>service enable|disable|status</c>: runs the sync in the background as a systemd <em>user</em> service, or on
+/// Windows as a scheduled task of the user's own (<see cref="WindowsTask"/>).
 /// </summary>
 /// <remarks>
 /// The units are installed system-wide (e.g. <c>/usr/local/lib/systemd/user</c>), but each user enables them for
@@ -23,7 +24,8 @@ internal static class ServiceCommand
     public const string Usage = """
         Usage:
           protondrive service enable [--timer]   Sync in the background: continuously (default), or every 15 minutes
-                                                 with --timer. Keeps running after you log out.
+                                                 with --timer. On Linux it keeps running after you log out; on
+                                                 Windows it runs while you are logged on.
           protondrive service disable            Stop syncing in the background
           protondrive service status             Show the background sync and its recent log
         """;
@@ -43,9 +45,20 @@ internal static class ServiceCommand
             throw new ServiceException("Expected one of: enable, disable, status.");
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            return positional[0] switch
+            {
+                "enable" => WindowsTask.Enable(useTimer: flags.Contains("--timer"), sessionStore, new SyncPairStore(options)),
+                "disable" => WindowsTask.Disable(options),
+                "status" => WindowsTask.Status(new SyncPairStore(options)),
+                _ => throw new ServiceException($"Unknown service command '{positional[0]}'."),
+            };
+        }
+
         if (!OperatingSystem.IsLinux())
         {
-            throw new ServiceException("Background sync uses systemd and is only available on Linux.");
+            throw new ServiceException("Background sync is available on Linux (systemd) and Windows (Task Scheduler).");
         }
 
         EnsureUserManager();
@@ -73,7 +86,7 @@ internal static class ServiceCommand
 
         if (pairs.Load().Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <remote-folder>'; the service picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; the service picks it up when it next starts.");
         }
 
         var unit = useTimer ? TimerUnit : WatchUnit;

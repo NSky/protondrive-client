@@ -13,12 +13,12 @@ internal static class VisibleText
 {
     /// <summary>
     /// Escapes C0 and C1 control characters, DEL, bidi controls and line and paragraph separators. With
-    /// <paramref name="keepLayout"/>, line feeds and tabs are kept.
+    /// <paramref name="keepLayout"/>, line feeds and tabs are kept, and so are Windows line breaks (CR LF).
     /// </summary>
     public static string Escape(string text, bool keepLayout)
     {
         var i = 0;
-        while (i < text.Length && !NeedsEscape(text[i], keepLayout))
+        while (i < text.Length && !NeedsEscapeAt(text, i, keepLayout))
         {
             i++;
         }
@@ -32,10 +32,34 @@ internal static class VisibleText
         result.Append(text, 0, i);
         for (; i < text.Length; i++)
         {
-            AppendEscaped(result, text[i], keepLayout);
+            if (NeedsEscapeAt(text, i, keepLayout))
+            {
+                AppendEscaped(result, text[i], keepLayout);
+            }
+            else
+            {
+                result.Append(text[i]);
+            }
         }
 
         return result.ToString();
+    }
+
+    /// <summary>
+    /// Like <see cref="NeedsEscape"/> for the character at <paramref name="index"/>, except that with
+    /// <paramref name="keepLayout"/> a carriage return directly before a line feed is kept: it is a Windows line break
+    /// (Environment.NewLine there), not a return to the start of the line that could overwrite what is shown. A
+    /// carriage return on its own is still escaped.
+    /// </summary>
+    public static bool NeedsEscapeAt(string text, int index, bool keepLayout)
+    {
+        var c = text[index];
+        if (keepLayout && c == '\r' && index + 1 < text.Length && text[index + 1] == '\n')
+        {
+            return false;
+        }
+
+        return NeedsEscape(c, keepLayout);
     }
 
     public static bool NeedsEscape(char c, bool keepLayout)

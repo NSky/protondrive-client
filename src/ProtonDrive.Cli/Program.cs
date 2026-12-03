@@ -25,6 +25,13 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
     cts.Cancel();
 });
 
+// Run by 'service run' on Windows: its stop request, the counterpart of SIGTERM.
+using var stopRequest = BackgroundRunner.WatchForStopRequest(cts);
+
+// On Windows: escape codes (colors, live displays) and UTF-8 output, put back at exit. First, since setting the
+// encoding replaces Console.Out, which the writers below wrap.
+using var consoleSupport = ConsoleSupport.Initialize();
+
 // Names from Proton Drive and the disk must not control the terminal (escape sequences in file names).
 TerminalOutput.Install();
 
@@ -53,7 +60,16 @@ try
         case "login":
         {
             var username = GetOption(args, "--username", "-u");
-            var context = (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
+            var browser = args.Contains("--browser") || args.Contains("-b");
+            if (browser && username is not null)
+            {
+                Console.Error.WriteLine("--browser and --username cannot be combined: you choose the account in the browser.");
+                return 2;
+            }
+
+            var context = browser
+                ? (await account.LoginInBrowserAsync(ShowSignInUrl, cts.Token)).Context
+                : (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             Console.WriteLine($"Logged in as {context.Session.Username} <{address.EmailAddress}>.");
             return 0;
@@ -230,6 +246,18 @@ try
         case "mcp":
             return await McpServerCommand.RunAsync(account, args[1..], cts.Token);
 
+        case "service" when args.Length > 1 && args[1] == "run":
+        {
+            // What the Windows scheduled task runs; not for use by hand.
+            if (!OperatingSystem.IsWindows() || args.Skip(2).Any(a => a != "--once"))
+            {
+                Console.Error.WriteLine("'service run' is what the Windows background task runs; use 'service enable'.");
+                return 2;
+            }
+
+            return await BackgroundRunner.RunAsync(once: args.Contains("--once"), options, cts.Token);
+        }
+
         case "service":
             return ServiceCommand.Run(args[1..], sessionStore, options);
 
@@ -291,7 +319,7 @@ catch (OperationCanceledException)
     Console.Error.WriteLine("Cancelled.");
     return 130;
 }
-catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TimeoutException)
 {
     Console.Error.WriteLine($"Error: {ex.Message}");
     if (ex.InnerException is not null)
@@ -300,6 +328,18 @@ catch (Exception ex) when (ex is InvalidOperationException or HttpRequestExcepti
     }
 
     return 1;
+}
+
+static void ShowSignInUrl(Uri url)
+{
+    var opened = BrowserOpener.TryOpen(url);
+    Console.WriteLine(opened
+        ? "Sign in in the browser window that just opened. If none did, open this address (on any device):"
+        : "Open this address in a browser (on any device) and sign in:");
+    Console.WriteLine();
+    Console.WriteLine($"  {url.AbsoluteUri}");
+    Console.WriteLine();
+    Console.WriteLine("Waiting for the sign-in to finish (up to 10 minutes; Ctrl+C cancels)...");
 }
 
 static string? GetOption(string[] args, string longName, string shortName)
@@ -329,11 +369,8 @@ static string DescribeApiError(ProtonDriveApiException ex)
 
 static void PrintHelp(ProtonDriveOptions options)
 {
-    // Bold headings on a terminal; plain text when piped or with NO_COLOR.
-    var bold = !Console.IsOutputRedirected
-        && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"))
-        && Environment.GetEnvironmentVariable("TERM") != "dumb";
-    string H(string text) => bold ? $"\u001b[1m{text}\u001b[0m" : text;
+    // Colored headings on a terminal; plain text when piped or with NO_COLOR.
+    static string H(string text) => Ansi.Heading(text);
 
     var name = AppInfo.CommandName;
     var notice = string.Join(Environment.NewLine, AppInfo.Disclaimer.Split('\n').Select(line => "  " + line.TrimEnd('\r')));
@@ -346,6 +383,7 @@ static void PrintHelp(ProtonDriveOptions options)
         {H("Account")}
           login                       Sign in; the password, 2FA code and mailbox password are asked for
               -u, --username <name>     the account to sign in with
+              -b, --browser             sign in through the browser instead, on this or another device
           whoami                      Show the signed-in account and check the session (also: status)
           logout                      Sign out and remove the saved credentials
           session status              Show where the saved login is kept and whether it is encrypted
@@ -372,16 +410,23 @@ static void PrintHelp(ProtonDriveOptions options)
               -y, --yes                 do not ask first
 
         {H("Sync")}
-          sync add <folder> <path>    Start syncing a local folder with a folder on Proton Drive
-          sync remove <folder|id>     Stop syncing a folder; no files are changed
+          sync add <local-folder> <drive-folder>
+                                      Start syncing a folder on this computer with a folder in My files on
+                                      Proton Drive; either is created if missing. The Proton Drive folder
+                                      always starts with / and uses /, on every system:
+                                        Linux, macOS:  sync add ~/Proton /Backup/Laptop
+                                        Windows:       sync add C:\Users\you\Proton /Backup/Laptop
+          sync remove <local-folder|id>
+                                      Stop syncing a folder; no files are changed
           sync list                   Show synced folders and their last sync (also: sync status)
-          sync [<folder|id>]          Sync all folders, or one, once
+          sync [<local-folder|id>]    Sync all folders, or one, once
               --watch                   keep syncing until stopped
               -n, --dry-run             only show what would be done
               --force                   skip the safety checks for large deletions
 
         {H("Background sync")}
-          service enable              Keep syncing as a systemd user service, also after logging out
+          service enable              Keep syncing in the background: a systemd user service on Linux (also
+                                      after logging out), a scheduled task on Windows (while logged on)
               --timer                   sync every 15 minutes instead of continuously
           service disable             Stop background sync
           service status              Show the state of background sync

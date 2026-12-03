@@ -48,6 +48,10 @@ public sealed class AttentionFileTests : IDisposable
     [InlineData("tab\tand line", true, "tab\tand line")]
     [InlineData("tab\tand line", false, "tab\\x09and line")]
     [InlineData("\u00ff\u2069", false, "\u00ff\\u2069")]
+    [InlineData("windows\r\nline", true, "windows\r\nline")]
+    [InlineData("windows\r\nline", false, "windows\\x0D\\x0Aline")]
+    [InlineData("over\rwrite\r", true, "over\\x0Dwrite\\x0D")]
+    [InlineData("twice\r\r\n", true, "twice\\x0D\r\n")]
     public void Escaping_keeps_ordinary_text_and_shows_the_rest(string text, bool keepLayout, string shown)
     {
         Assert.Equal(shown, VisibleText.Escape(text, keepLayout));

@@ -45,6 +45,16 @@ public sealed class ProtonDriveAccount
         return new ProtonDriveSession(await _auth.LoginAsync(prompter, username, cancellationToken).ConfigureAwait(false));
     });
 
+    /// <summary>
+    /// Signs in through the browser, as Proton's own apps do: no password passes through this app.
+    /// <paramref name="showSignInUrl"/> gets the address to open (on this or another device); the task then waits, up
+    /// to 10 minutes, until the user has signed in there, and throws <see cref="TimeoutException"/> after that.
+    /// </summary>
+    public Task<ProtonDriveSession> LoginInBrowserAsync(Action<Uri> showSignInUrl, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
+    {
+        return new ProtonDriveSession(await _auth.LoginInBrowserAsync(showSignInUrl, cancellationToken).ConfigureAwait(false));
+    });
+
     /// <summary>Opens the saved login. Throws <see cref="NotLoggedInException"/> when there is none.</summary>
     public Task<ProtonDriveSession> ResumeAsync(CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {

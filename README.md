@@ -94,8 +94,9 @@ sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --pref
 **On Windows and macOS (preview)**, download `protondrive-<version>-win-x64.zip` (or `-win-arm64.zip`) or
 `protondrive-<version>-osx-arm64.tar.gz` (Apple Silicon; `-osx-x64.tar.gz` for Intel Macs), check it against
 `SHA256SUMS`, unpack it anywhere and add that folder to your `PATH`. The commands and the MCP server work, and the
-saved login is encrypted with DPAPI by default on Windows. `sync --watch` runs only while its terminal is open:
-there is no background service, automatic start or desktop notification yet. The files are not signed by a
+saved login is encrypted with DPAPI by default on Windows. On Windows, `protondrive service enable` syncs in the
+background while you are logged on (see [Running it in the background](#running-it-in-the-background)); macOS has no
+background sync yet, and neither has desktop notifications. The files are not signed by a
 publisher, so Windows SmartScreen warns on first run ("More info", then "Run anyway"), and macOS refuses a
 downloaded copy until you clear its quarantine flag:
 
@@ -110,7 +111,8 @@ npm install -g @nskylabs/protondrive-cli
 ```
 
 This installs the same self-contained program as the archives, for your platform only (about 40 MB), without the
-systemd units: `protondrive service enable` needs one of the Linux installs above. It suits the commands and the MCP
+systemd units: on Linux, `protondrive service enable` needs one of the Linux installs above (on Windows it works from
+npm too). It suits the commands and the MCP
 server, and it needs no quarantine or SmartScreen step on macOS or Windows. `npx -y @nskylabs/protondrive-cli <command>` runs it
 without installing. Update with `npm update -g @nskylabs/protondrive-cli`. npm gets releases only; pre-releases are on the
 [releases page](https://github.com/NSky/protondrive-client/releases).
@@ -166,11 +168,17 @@ Users' logins, settings and sync state in their home folders are left in place, 
 Choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
 
 ```bash
-protondrive login
+protondrive login                              # or: protondrive login --browser
 protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Proton Drive folder; creates either if missing
 protondrive sync --dry-run                     # show what the first sync would do
 protondrive sync                               # one pass over all synced folders
 ```
+
+On Windows the local folder uses backslashes, and the Proton Drive folder still uses `/`:
+`protondrive sync add C:\Users\you\Proton /Backup/Laptop`.
+
+`protondrive login` asks for your password, 2FA code and mailbox password in the terminal. With `--browser` you sign
+in on Proton's own page instead, as with Proton's apps, and no password passes through this application.
 
 > [!WARNING]
 > Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you
@@ -218,6 +226,14 @@ To stop it (either mode):
 protondrive service disable
 ```
 
+**On Windows** the same three commands work, with Task Scheduler instead of systemd. `service enable` creates a task
+of your own, `protondrive sync (<your user name>)`, which starts when you log on to Windows and runs while you are
+logged on; it needs no administrator rights. It runs through `conhost.exe --headless`, so no window opens, and writes
+its log to `%LOCALAPPDATA%\protondrive\state\logs\sync.log` (5 MB at most, plus the one before it, `sync.log.1`),
+whose last lines `service status` shows. Re-run `service enable` after updating protondrive, or after adding folders,
+to restart it on them. Run the task only from `service enable`: its command, `protondrive service run`, is not meant
+to be used by hand.
+
 To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
 
 Good to know:
@@ -226,8 +242,9 @@ Good to know:
   enables *linger* for you (`loginctl enable-linger`), which lets the service run while you are logged out. If the
   system does not allow that, it prints the command an administrator can run (`sudo loginctl enable-linger <user>`).
 - A sync started by hand while the service runs is safe: two passes on the same folder never overlap.
-- If your Proton session ends, the watch service stops and stays stopped. Run `protondrive login`, then
-  `protondrive service enable` again.
+- If your Proton session ends, the watch service stops and stays stopped, on Windows too (it does not retry every
+  minute, and at the next logon it stops again at once). Run `protondrive login`, then `protondrive service enable`
+  again.
 
 ### How sync works
 
@@ -255,7 +272,7 @@ See [BUILDING.md](docs/BUILDING.md): prerequisites, the Proton packages, build a
 | `delete [-r] [--permanent] <path>...` | `rm` | Move to the Proton Drive trash, or delete permanently |
 | `sync add\|remove\|list\|status` | | Choose which folders to sync (see [Sync](#sync)) |
 | `sync [--watch]` | | Sync once, or continuously |
-| `service enable\|disable\|status` | | Sync in the background as your own systemd service |
+| `service enable\|disable\|status` | | Sync in the background: a systemd user service on Linux, a scheduled task on Windows |
 | `mcp` | | Let an AI assistant use Proton Drive (see [AI assistants MCP](#ai-assistants-mcp)) |
 | `version`, `help` | | Show the version, or the help |
 
@@ -335,8 +352,8 @@ version, or on an older systemd) stays plain until you run `protondrive session 
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,
 so with encryption on every command starts that much later (the watch service only at startup). Logging out and in
-again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, and
-`protondrive session status` shows which it is.
+again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, after a warning and a
+y/N question (`--yes` skips them), and `protondrive session status` shows which it is.
 
 This protects copies of the file, not your running account: programs running as you can still ask systemd to
 decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled system),

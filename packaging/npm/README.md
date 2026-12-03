@@ -1,48 +1,189 @@
-# protondrive-cli
+<p align="center">
+  <img src="https://raw.githubusercontent.com/NSky/protondrive-client/master/docs/images/social-preview.png" width="800"
+       alt="protondrive-client: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
+</p>
 
-An **unofficial** command-line client for [Proton Drive](https://proton.me/drive), built on Proton's own Drive SDK and
-cryptography libraries. It is not made or supported by Proton.
+# Proton Drive MCP server and CLI
 
-- File commands: list, upload, download, move, rename, create folders, trash.
-- Two-way folder sync, once or continuously (`sync --watch`).
-- An MCP server (`protondrive mcp`) that lets AI assistants work with your Proton Drive.
+[![npm version](https://img.shields.io/npm/v/%40nskylabs%2Fprotondrive-cli?color=6d4aff&label=npm)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
+[![npm downloads](https://img.shields.io/npm/dw/%40nskylabs%2Fprotondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/NSky/protondrive-client/blob/master/LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-stdio-4f46e5.svg)](https://modelcontextprotocol.io)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)](https://github.com/NSky/protondrive-client#readme)
+[![Tests](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml)
+[![GitHub stars](https://img.shields.io/github/stars/NSky/protondrive-client?style=social)](https://github.com/NSky/protondrive-client)
 
-This package runs the self-contained program for your platform: Linux (glibc 2.34 or newer), Windows and macOS, on
-x64 and arm64. Node.js only starts it; nothing else needs installing.
 
-```bash
-npm install -g @nskylabs/protondrive-cli
-protondrive login
-protondrive ls /
-```
+Manage Proton Drive from **Claude, Codex, VS Code/Copilot, Cursor and other MCP clients**: list, read, upload,
+download, move, rename and trash files in your end-to-end encrypted Drive.
 
-Or without installing:
+- Built on **Proton's official Drive SDK and cryptography libraries**: encryption is never reimplemented.
+- A **stdio MCP server** (`protondrive mcp`, or `npx -y @nskylabs/protondrive-cli mcp`). It never listens on the
+  network.
+- Also a full command-line client with **two-way folder sync**.
 
-```bash
-npx -y @nskylabs/protondrive-cli help
-```
+## Quick start
 
-## MCP server
+1. Install and log in once:
+
+   ```bash
+   npm install -g @nskylabs/protondrive-cli
+   protondrive login --browser  # sign in on Proton's own page
+   ```
+
+   `--browser` opens Proton's sign-in page, where you enter your password and 2FA code, and protondrive never sees
+   them. With no desktop (over SSH, on a server) it prints the address instead: open it on any device, your phone
+   included. It waits up to 10 minutes. Plain `protondrive login` asks for the password and 2FA code in the terminal.
+
+2. Add the server to your MCP client:
+
+   ```json
+   {
+     "mcpServers": {
+       "Proton Drive": {
+         "command": "protondrive",
+         "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+       }
+     }
+   }
+   ```
+
+3. Restart the client and ask: *"What's in my Proton Drive?"*
+
+`--local-dir` is the only local folder the server may upload from or download into; leave it out and the server
+never touches local files. Add `--read-only` or `--root "/Shared with AI"` to limit what it can do.
+
+**Alternative: npx, without a global install.** Log in with `npx -y @nskylabs/protondrive-cli login --browser` (this also
+downloads the program, about 40 MB, so the client does not time out on first start), then:
 
 ```json
 {
   "mcpServers": {
-    "protondrive": { "command": "protondrive", "args": ["mcp"] }
+    "Proton Drive": {
+      "command": "npx",
+      "args": ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
   }
 }
 ```
 
-Log in once with `protondrive login` first. Installing globally is better than `npx` here: `npx` downloads the
-program (about 40 MB) on first use, which can take longer than an MCP client waits.
+## Highlights
 
-## Background sync
+| Feature | What it means for you |
+| --- | --- |
+| Official Proton SDK, natively | Encryption and Drive behaviour come from Proton's own libraries, not a reimplementation or a wrapped CLI |
+| Browser sign-in | `protondrive login --browser` signs in on Proton's own page, on this or any other device, like Proton's apps: your password never passes through protondrive |
+| Nothing is lost | No tool can overwrite a file or delete permanently: `trash` goes to the Proton Drive trash |
+| You choose the scope | `--root` limits the server to one Drive folder, `--read-only` removes every tool that changes anything, `--no-content` keeps file contents away from the model |
+| Local files stay sandboxed | Uploads and downloads only use `--local-dir`; symbolic links that lead out of it are refused |
+| Two-way folder sync | Keep any number of local folders and Drive folders in sync, once or continuously, also in the background (systemd on Linux, Task Scheduler on Windows) |
+| Safe sync | Nothing is deleted permanently, conflicts keep both versions, an edit wins over a deletion, and mass local deletions or a suddenly empty folder are held back instead of spreading to Proton Drive |
+| Sync-aware AI | The MCP server runs alongside the sync service, and tells the model what the next sync will do after a move |
+| Encrypted session at rest | The saved login is encrypted with systemd-creds on Linux (systemd 256+) and DPAPI on Windows |
+| No dependencies | One self-contained program for Linux, Windows and macOS, x64 and arm64; Node.js only starts it |
 
-The npm package does not install the systemd units that `protondrive service enable` turns on. For background sync on
-Linux, install from the release's `install.sh`, `.deb` or `.rpm`, or the AUR package `nsky-protondrive-client-bin`.
+## Safety
+
+- **No Proton credentials in MCP config.** You log in once with `protondrive login`, which asks for the password and
+  2FA code interactively, or with `protondrive login --browser` on Proton's own sign-in page, so no password passes
+  through protondrive at all. The MCP config only names the command.
+- **No passwords in command arguments**, where other local processes could see them. The server creates no public
+  links, so it never takes a link password either.
+- **Confirmation gates for destructive tools.** `trash` is marked destructive and the read tools read-only, so your
+  client can ask you before anything changes. There is no tool for permanent deletion.
+- File names and contents are treated as data, never as instructions to the model.
+
+## Installation per AI tool
+
+Install and log in first (step 1 of the quick start). With npx instead, replace `protondrive` with
+`npx -y @nskylabs/protondrive-cli` in the commands, or use `"command": "npx"` as in the npx example above.
+
+**Claude Code**
+
+```bash
+claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+**Claude Desktop**: Settings → Developer → Edit Config (`claude_desktop_config.json`), then add the JSON from the quick
+start.
+
+**Codex**
+
+```bash
+codex mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.protondrive]
+command = "protondrive"
+args = ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+```
+
+**VS Code / GitHub Copilot**: `.vscode/mcp.json` in a workspace, or *MCP: Open User Configuration* for all of them:
+
+```json
+{
+  "servers": {
+    "protondrive": {
+      "type": "stdio",
+      "command": "protondrive",
+      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+**Cursor, Windsurf and others**: the `mcpServers` JSON from the quick start, in `.cursor/mcp.json`,
+`~/.codeium/windsurf/mcp_config.json` or your client's MCP settings.
+
+## Command line (CLI)
+
+This package is a complete Proton Drive client:
+
+```bash
+protondrive ls /                                  # list My files
+protondrive upload ~/report.pdf /Documents        # upload a file or folder
+protondrive download /Documents/report.pdf ~/Downloads
+protondrive move /Documents/report.pdf /Archive
+protondrive delete /Archive/old.pdf               # to the Proton Drive trash
+```
+
+### Sync folders
+
+```bash
+# Pair a local folder with a Drive folder (either is created if missing)
+protondrive sync add ~/Proton/Documents /Documents
+protondrive sync add ~/Proton/Photos /Photos
+
+protondrive sync --dry-run       # show what would change, change nothing
+protondrive sync                 # sync all folders once
+protondrive sync --watch         # keep syncing until Ctrl+C
+protondrive sync status          # folders, last sync, anything that needs attention
+
+protondrive service enable       # sync in the background
+protondrive service status
+
+protondrive sync remove ~/Proton/Photos   # stop syncing a folder; no files are changed
+```
+
+On Windows use Windows paths for the local folder (`sync add C:\Users\you\Proton /Documents`); Drive paths always use
+`/`. Local deletions go to `<folder>/.protondrive/trash/`, remote ones to the Proton Drive trash. Held-back
+deletions are confirmed with `protondrive sync --force <folder>`.
+
+`service enable` works from npm on Windows (Task Scheduler). On Linux it needs the systemd units from the
+`install.sh`, `.deb`, `.rpm` or AUR package; see the [README](https://github.com/NSky/protondrive-client#readme).
 
 ## Documentation
 
+[MCP server](https://github.com/NSky/protondrive-client/blob/master/docs/MCP.md) (every tool and option),
 [README](https://github.com/NSky/protondrive-client#readme),
-[commands](https://github.com/NSky/protondrive-client/blob/master/docs/COMMANDS.md),
-[sync rules](https://github.com/NSky/protondrive-client/blob/master/docs/SYNC.md) and
-[MCP server](https://github.com/NSky/protondrive-client/blob/master/docs/MCP.md).
+[commands](https://github.com/NSky/protondrive-client/blob/master/docs/COMMANDS.md) and
+[sync rules](https://github.com/NSky/protondrive-client/blob/master/docs/SYNC.md).
+
+## Disclaimer
+
+This is an independent, **unofficial** project, not affiliated with, endorsed or supported by Proton AG. Proton and
+Proton Drive are trademarks of Proton AG, used here only to describe compatibility. The software is provided under the
+MIT license, without warranty of any kind: keep backups of important files.

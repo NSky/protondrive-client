@@ -18,7 +18,6 @@ namespace NSkyLabs.ProtonDrive.Cli.Terminal;
 /// </remarks>
 internal sealed class ActivityStatus : IAsyncDisposable
 {
-    private static readonly string[] Frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
     private static readonly TimeSpan ShowAfter = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
@@ -67,7 +66,7 @@ internal sealed class ActivityStatus : IAsyncDisposable
     /// </summary>
     public static ActivityStatus? Start(bool showLiveLine, ActivityTracker tracker)
     {
-        var terminal = !Console.IsErrorRedirected && Environment.GetEnvironmentVariable("TERM") != "dumb";
+        var terminal = ConsoleSupport.ErrorEscapes && Environment.GetEnvironmentVariable("TERM") != "dumb";
         if (terminal && !showLiveLine)
         {
             return null;
@@ -147,8 +146,8 @@ internal sealed class ActivityStatus : IAsyncDisposable
                         continue;
                     }
 
-                    _frame = (_frame + 1) % Frames.Length;
-                    var line = Frames[_frame] + " " + TerminalOutput.Name(Describe(step, GetConsoleWidth() - 2));
+                    _frame = (_frame + 1) % Glyphs.Spinner.Count;
+                    var line = Glyphs.Spinner[_frame] + " " + TerminalOutput.Name(Describe(step, GetConsoleWidth() - 2));
                     TerminalOutput.WriteTrusted(_error, "\r" + line + "\u001b[K");
                     _error.Flush();
                     _drawn = true;
@@ -217,11 +216,13 @@ internal sealed class ActivityStatus : IAsyncDisposable
             var room = width - text.Length - 3;
             if (room >= 12)
             {
-                text.Append(" · ").Append(detail.Length <= room ? detail : "…" + detail[^(room - 1)..]);
+                var ellipsis = Glyphs.Ellipsis;
+                text.Append(' ').Append(Glyphs.Separator).Append(' ')
+                    .Append(detail.Length <= room ? detail : ellipsis + detail[^(room - ellipsis.Length)..]);
             }
         }
 
-        return text.Length <= width ? text.ToString() : text.ToString(0, Math.Max(0, width - 1)) + "…";
+        return text.Length <= width ? text.ToString() : text.ToString(0, Math.Max(0, width - Glyphs.Ellipsis.Length)) + Glyphs.Ellipsis;
     }
 
     private static string LowerFirst(string text) => text.Length > 0 ? char.ToLowerInvariant(text[0]) + text[1..] : text;
