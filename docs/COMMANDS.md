@@ -24,7 +24,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |
 | `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [MCP.md](MCP.md)) |
-| `service enable [--timer]`, `service disable`, `service status` | Sync in the background as your own systemd user service, also after logging out |
+| `service enable [--timer]`, `service disable`, `service status` | Sync in the background: on Linux as your own systemd user service, also after logging out; on Windows as your own Task Scheduler task, while you are logged on, with its log in `%LOCALAPPDATA%\protondrive\state\logs\sync.log`. `service run [--once]` is what that task runs, not for use by hand |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same.
 

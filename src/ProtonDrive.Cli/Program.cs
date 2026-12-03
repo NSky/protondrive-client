@@ -25,6 +25,9 @@ using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context 
     cts.Cancel();
 });
 
+// Run by 'service run' on Windows: its stop request, the counterpart of SIGTERM.
+using var stopRequest = BackgroundRunner.WatchForStopRequest(cts);
+
 // On Windows: escape codes (colors, live displays) and UTF-8 output, put back at exit. First, since setting the
 // encoding replaces Console.Out, which the writers below wrap.
 using var consoleSupport = ConsoleSupport.Initialize();
@@ -234,6 +237,18 @@ try
         case "mcp":
             return await McpServerCommand.RunAsync(account, args[1..], cts.Token);
 
+        case "service" when args.Length > 1 && args[1] == "run":
+        {
+            // What the Windows scheduled task runs; not for use by hand.
+            if (!OperatingSystem.IsWindows() || args.Skip(2).Any(a => a != "--once"))
+            {
+                Console.Error.WriteLine("'service run' is what the Windows background task runs; use 'service enable'.");
+                return 2;
+            }
+
+            return await BackgroundRunner.RunAsync(once: args.Contains("--once"), options, cts.Token);
+        }
+
         case "service":
             return ServiceCommand.Run(args[1..], sessionStore, options);
 
@@ -388,7 +403,8 @@ static void PrintHelp(ProtonDriveOptions options)
               --force                   skip the safety checks for large deletions
 
         {H("Background sync")}
-          service enable              Keep syncing as a systemd user service, also after logging out
+          service enable              Keep syncing in the background: a systemd user service on Linux (also
+                                      after logging out), a scheduled task on Windows (while logged on)
               --timer                   sync every 15 minutes instead of continuously
           service disable             Stop background sync
           service status              Show the state of background sync

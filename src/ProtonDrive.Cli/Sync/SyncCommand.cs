@@ -300,10 +300,11 @@ internal static class SyncCommand
             Console.Error.WriteLine($"  {ConsoleSyncObserver.Describe(pair)}");
         }
 
-        // A new version installed while watching: under systemd, restart on it once no pass is running; in a
-        // terminal, say so once and keep going.
+        // A new version installed while watching: under systemd or 'service run' (Windows), restart on it once no
+        // pass is running; in a terminal, say so once and keep going.
         var updates = UpdateWatcher.Create();
         var underSystemd = Environment.GetEnvironmentVariable("INVOCATION_ID") is { Length: > 0 };
+        var supervised = BackgroundRunner.IsSupervised;
         var updateNoted = false;
         bool StopForUpdate()
         {
@@ -312,7 +313,7 @@ internal static class SyncCommand
                 return false;
             }
 
-            if (underSystemd)
+            if (underSystemd || supervised)
             {
                 return true;
             }
@@ -339,9 +340,15 @@ internal static class SyncCommand
             return SessionEndedExitCode;
         }
 
-        if (updates?.NewVersion is { } newVersion && underSystemd && !cancellationToken.IsCancellationRequested)
+        if (updates?.NewVersion is { } newVersion && (underSystemd || supervised) && !cancellationToken.IsCancellationRequested)
         {
             Console.Error.WriteLine($"A new version was installed ({newVersion}); restarting on it now that no sync is running.");
+            if (supervised)
+            {
+                // 'service run' starts the program again from its file, now the new version.
+                return UpdatedExitCode;
+            }
+
             SystemdStatus.Set($"Restarting on the new version ({newVersion})");
             if (!UpdateWatcher.RequestServiceRestart())
             {

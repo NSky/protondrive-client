@@ -5,6 +5,16 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ## [0.4.1] - Unreleased
 
+### Added
+
+- **Background sync on Windows.** `protondrive service enable [--timer]`, `disable` and `status` now work on
+  Windows with Task Scheduler: a task of your own starts at logon and syncs continuously (or every 15 minutes with
+  `--timer`) while you are logged on, with no window and no administrator rights. Its output goes to
+  `%LOCALAPPDATA%\protondrive\state\logs\sync.log`, kept to two files of 5 MB, and `service status` shows the
+  last lines. As with systemd, a sync that fails is restarted after a minute, a newly installed version is started at
+  once, and an ended Proton session stops it for good instead of restarting it in a loop: run `protondrive login`,
+  then `service enable` again. `disable` asks the running sync to finish its current step before it stops.
+
 ### Changed
 
 - **`session decrypt` warns and asks first.** It shows in red that a plain session file lets anyone with a copy use
