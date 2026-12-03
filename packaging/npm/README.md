@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/NSky/protondrive-client/master/docs/images/social-preview.png" width="800"
+       alt="protondrive-client: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
+</p>
+
 # Proton Drive MCP server and CLI
 
 [![npm version](https://img.shields.io/npm/v/%40nskylabs%2Fprotondrive-cli?color=6d4aff&label=npm)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
@@ -23,8 +28,12 @@ download, move, rename and trash files in your end-to-end encrypted Drive.
 
    ```bash
    npm install -g @nskylabs/protondrive-cli
-   protondrive login            # or: protondrive login --browser
+   protondrive login --browser  # sign in on Proton's own page
    ```
+
+   `--browser` opens Proton's sign-in page, where you enter your password and 2FA code, and protondrive never sees
+   them. With no desktop (over SSH, on a server) it prints the address instead: open it on any device, your phone
+   included. It waits up to 10 minutes. Plain `protondrive login` asks for the password and 2FA code in the terminal.
 
 2. Add the server to your MCP client:
 
@@ -44,7 +53,7 @@ download, move, rename and trash files in your end-to-end encrypted Drive.
 `--local-dir` is the only local folder the server may upload from or download into; leave it out and the server
 never touches local files. Add `--read-only` or `--root "/Shared with AI"` to limit what it can do.
 
-**Alternative: npx, without a global install.** Log in with `npx -y @nskylabs/protondrive-cli login` (this also
+**Alternative: npx, without a global install.** Log in with `npx -y @nskylabs/protondrive-cli login --browser` (this also
 downloads the program, about 40 MB, so the client does not time out on first start), then:
 
 ```json
@@ -62,7 +71,8 @@ downloads the program, about 40 MB, so the client does not time out on first sta
 
 | Feature | What it means for you |
 | --- | --- |
-| Official Proton SDK, natively | Login, encryption and Drive behaviour come from Proton's own libraries, not a reimplementation or a wrapped CLI |
+| Official Proton SDK, natively | Encryption and Drive behaviour come from Proton's own libraries, not a reimplementation or a wrapped CLI |
+| Browser sign-in | `protondrive login --browser` signs in on Proton's own page, on this or any other device, like Proton's apps: your password never passes through protondrive |
 | Nothing is lost | No tool can overwrite a file or delete permanently: `trash` goes to the Proton Drive trash |
 | You choose the scope | `--root` limits the server to one Drive folder, `--read-only` removes every tool that changes anything, `--no-content` keeps file contents away from the model |
 | Local files stay sandboxed | Uploads and downloads only use `--local-dir`; symbolic links that lead out of it are refused |
