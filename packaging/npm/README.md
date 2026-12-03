@@ -8,19 +8,22 @@
 [![Tests](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml)
 [![GitHub stars](https://img.shields.io/github/stars/NSky/protondrive-client?style=social)](https://github.com/NSky/protondrive-client)
 
+
 Manage Proton Drive from **Claude, Codex, VS Code/Copilot, Cursor and other MCP clients**: list, read, upload,
 download, move, rename and trash files in your end-to-end encrypted Drive.
 
 - Built on **Proton's official Drive SDK and cryptography libraries**: encryption is never reimplemented.
-- A **stdio MCP server**, runnable with `npx -y @nskylabs/protondrive-cli mcp`. It never listens on the network.
-- Also a full command-line client with two-way folder sync.
+- A **stdio MCP server** (`protondrive mcp`, or `npx -y @nskylabs/protondrive-cli mcp`). It never listens on the
+  network.
+- Also a full command-line client with **two-way folder sync**.
 
 ## Quick start
 
-1. Log in once (this also downloads the program, about 40 MB):
+1. Install and log in once:
 
    ```bash
-   npx -y @nskylabs/protondrive-cli login
+   npm install -g @nskylabs/protondrive-cli
+   protondrive login            # or: protondrive login --browser
    ```
 
 2. Add the server to your MCP client:
@@ -29,20 +32,33 @@ download, move, rename and trash files in your end-to-end encrypted Drive.
    {
      "mcpServers": {
        "Proton Drive": {
-         "command": "npx",
-         "args": ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+         "command": "protondrive",
+         "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
        }
      }
    }
    ```
 
-3. Ask your assistant: *"What's in my Proton Drive?"*
+3. Restart the client and ask: *"What's in my Proton Drive?"*
 
 `--local-dir` is the only local folder the server may upload from or download into; leave it out and the server
-never touches local files. Prefer a global install for a faster start: `npm install -g @nskylabs/protondrive-cli`,
-then use `"command": "protondrive", "args": ["mcp", ...]`.
+never touches local files. Add `--read-only` or `--root "/Shared with AI"` to limit what it can do.
 
-## Why this one
+**Alternative: npx, without a global install.** Log in with `npx -y @nskylabs/protondrive-cli login` (this also
+downloads the program, about 40 MB, so the client does not time out on first start), then:
+
+```json
+{
+  "mcpServers": {
+    "Proton Drive": {
+      "command": "npx",
+      "args": ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+## Highlights
 
 | Feature | What it means for you |
 | --- | --- |
@@ -50,14 +66,17 @@ then use `"command": "protondrive", "args": ["mcp", ...]`.
 | Nothing is lost | No tool can overwrite a file or delete permanently: `trash` goes to the Proton Drive trash |
 | You choose the scope | `--root` limits the server to one Drive folder, `--read-only` removes every tool that changes anything, `--no-content` keeps file contents away from the model |
 | Local files stay sandboxed | Uploads and downloads only use `--local-dir`; symbolic links that lead out of it are refused |
+| Two-way folder sync | Keep any number of local folders and Drive folders in sync, once or continuously, also in the background (systemd on Linux, Task Scheduler on Windows) |
+| Safe sync | Nothing is deleted permanently, conflicts keep both versions, an edit wins over a deletion, and mass local deletions or a suddenly empty folder are held back instead of spreading to Proton Drive |
+| Sync-aware AI | The MCP server runs alongside the sync service, and tells the model what the next sync will do after a move |
 | Encrypted session at rest | The saved login is encrypted with systemd-creds on Linux (systemd 256+) and DPAPI on Windows |
-| Sync-aware | Runs alongside the two-way sync service, and tells the model what the next sync will do after a move |
 | No dependencies | One self-contained program for Linux, Windows and macOS, x64 and arm64; Node.js only starts it |
 
 ## Safety
 
 - **No Proton credentials in MCP config.** You log in once with `protondrive login`, which asks for the password and
-  2FA code interactively; the MCP config only names the command.
+  2FA code interactively, or with `protondrive login --browser` on Proton's own sign-in page, so no password passes
+  through protondrive at all. The MCP config only names the command.
 - **No passwords in command arguments**, where other local processes could see them. The server creates no public
   links, so it never takes a link password either.
 - **Confirmation gates for destructive tools.** `trash` is marked destructive and the read tools read-only, so your
@@ -66,13 +85,13 @@ then use `"command": "protondrive", "args": ["mcp", ...]`.
 
 ## Installation per AI tool
 
-Log in first (step 1 of the quick start). The examples use `npx`; with a global install, replace
-`npx -y @nskylabs/protondrive-cli` with `protondrive`.
+Install and log in first (step 1 of the quick start). With npx instead, replace `protondrive` with
+`npx -y @nskylabs/protondrive-cli` in the commands, or use `"command": "npx"` as in the npx example above.
 
 **Claude Code**
 
 ```bash
-claude mcp add --scope user ProtonDrive -- npx -y @nskylabs/protondrive-cli mcp --local-dir ~/ProtonDrive-AI
+claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
 ```
 
 **Claude Desktop**: Settings → Developer → Edit Config (`claude_desktop_config.json`), then add the JSON from the quick
@@ -81,15 +100,15 @@ start.
 **Codex**
 
 ```bash
-codex mcp add protondrive -- npx -y @nskylabs/protondrive-cli mcp --local-dir ~/ProtonDrive-AI
+codex mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
 ```
 
 or in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.protondrive]
-command = "npx"
-args = ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+command = "protondrive"
+args = ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
 ```
 
 **VS Code / GitHub Copilot**: `.vscode/mcp.json` in a workspace, or *MCP: Open User Configuration* for all of them:
@@ -99,8 +118,8 @@ args = ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/Prot
   "servers": {
     "protondrive": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+      "command": "protondrive",
+      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
     }
   }
 }
@@ -109,19 +128,42 @@ args = ["-y", "@nskylabs/protondrive-cli", "mcp", "--local-dir", "/home/you/Prot
 **Cursor, Windsurf and others**: the `mcpServers` JSON from the quick start, in `.cursor/mcp.json`,
 `~/.codeium/windsurf/mcp_config.json` or your client's MCP settings.
 
-## Command line
+## Command line (CLI)
 
-The same package is a complete Proton Drive client:
+This package is a complete Proton Drive client:
 
 ```bash
-npm install -g @nskylabs/protondrive-cli
-protondrive login
-protondrive ls /
-protondrive sync --watch
+protondrive ls /                                  # list My files
+protondrive upload ~/report.pdf /Documents        # upload a file or folder
+protondrive download /Documents/report.pdf ~/Downloads
+protondrive move /Documents/report.pdf /Archive
+protondrive delete /Archive/old.pdf               # to the Proton Drive trash
 ```
 
-Background sync as a service is not installed by npm; see the
-[README](https://github.com/NSky/protondrive-client#readme) for `.deb`, `.rpm`, the AUR and Windows.
+### Sync folders
+
+```bash
+# Pair a local folder with a Drive folder (either is created if missing)
+protondrive sync add ~/Proton/Documents /Documents
+protondrive sync add ~/Proton/Photos /Photos
+
+protondrive sync --dry-run       # show what would change, change nothing
+protondrive sync                 # sync all folders once
+protondrive sync --watch         # keep syncing until Ctrl+C
+protondrive sync status          # folders, last sync, anything that needs attention
+
+protondrive service enable       # sync in the background
+protondrive service status
+
+protondrive sync remove ~/Proton/Photos   # stop syncing a folder; no files are changed
+```
+
+On Windows use Windows paths for the local folder (`sync add C:\Users\you\Proton /Documents`); Drive paths always use
+`/`. Local deletions go to `<folder>/.protondrive/trash/`, remote ones to the Proton Drive trash. Held-back
+deletions are confirmed with `protondrive sync --force <folder>`.
+
+`service enable` works from npm on Windows (Task Scheduler). On Linux it needs the systemd units from the
+`install.sh`, `.deb`, `.rpm` or AUR package; see the [README](https://github.com/NSky/protondrive-client#readme).
 
 ## Documentation
 

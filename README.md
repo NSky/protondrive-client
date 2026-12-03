@@ -168,7 +168,7 @@ Users' logins, settings and sync state in their home folders are left in place, 
 Choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
 
 ```bash
-protondrive login
+protondrive login                              # or: protondrive login --browser
 protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Proton Drive folder; creates either if missing
 protondrive sync --dry-run                     # show what the first sync would do
 protondrive sync                               # one pass over all synced folders
@@ -176,6 +176,9 @@ protondrive sync                               # one pass over all synced folder
 
 On Windows the local folder uses backslashes, and the Proton Drive folder still uses `/`:
 `protondrive sync add C:\Users\you\Proton /Backup/Laptop`.
+
+`protondrive login` asks for your password, 2FA code and mailbox password in the terminal. With `--browser` you sign
+in on Proton's own page instead, as with Proton's apps, and no password passes through this application.
 
 > [!WARNING]
 > Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you

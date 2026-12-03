@@ -60,7 +60,16 @@ try
         case "login":
         {
             var username = GetOption(args, "--username", "-u");
-            var context = (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
+            var browser = args.Contains("--browser") || args.Contains("-b");
+            if (browser && username is not null)
+            {
+                Console.Error.WriteLine("--browser and --username cannot be combined: you choose the account in the browser.");
+                return 2;
+            }
+
+            var context = browser
+                ? (await account.LoginInBrowserAsync(ShowSignInUrl, cts.Token)).Context
+                : (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             Console.WriteLine($"Logged in as {context.Session.Username} <{address.EmailAddress}>.");
             return 0;
@@ -310,7 +319,7 @@ catch (OperationCanceledException)
     Console.Error.WriteLine("Cancelled.");
     return 130;
 }
-catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TimeoutException)
 {
     Console.Error.WriteLine($"Error: {ex.Message}");
     if (ex.InnerException is not null)
@@ -319,6 +328,18 @@ catch (Exception ex) when (ex is InvalidOperationException or HttpRequestExcepti
     }
 
     return 1;
+}
+
+static void ShowSignInUrl(Uri url)
+{
+    var opened = BrowserOpener.TryOpen(url);
+    Console.WriteLine(opened
+        ? "Sign in in the browser window that just opened. If none did, open this address (on any device):"
+        : "Open this address in a browser (on any device) and sign in:");
+    Console.WriteLine();
+    Console.WriteLine($"  {url.AbsoluteUri}");
+    Console.WriteLine();
+    Console.WriteLine("Waiting for the sign-in to finish (up to 10 minutes; Ctrl+C cancels)...");
 }
 
 static string? GetOption(string[] args, string longName, string shortName)
@@ -362,6 +383,7 @@ static void PrintHelp(ProtonDriveOptions options)
         {H("Account")}
           login                       Sign in; the password, 2FA code and mailbox password are asked for
               -u, --username <name>     the account to sign in with
+              -b, --browser             sign in through the browser instead, on this or another device
           whoami                      Show the signed-in account and check the session (also: status)
           logout                      Sign out and remove the saved credentials
           session status              Show where the saved login is kept and whether it is encrypted

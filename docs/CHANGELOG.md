@@ -7,6 +7,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Added
 
+- **Sign in through the browser.** `protondrive login --browser` opens Proton's own sign-in page (or prints its
+  address, to open on any device, also over SSH) and waits up to 10 minutes. Your password, 2FA code and mailbox
+  password are typed only on Proton's page, never into protondrive; it receives the new session and the key
+  password encrypted for it alone. The library offers the same as `ProtonDriveAccount.LoginInBrowserAsync`.
+
 - **Background sync on Windows.** `protondrive service enable [--timer]`, `disable` and `status` now work on
   Windows with Task Scheduler: a task of your own starts at logon and syncs continuously (or every 15 minutes with
   `--timer`) while you are logged on, with no window and no administrator rights. Its output goes to

@@ -7,7 +7,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 
 | Command | Description |
 | --- | --- |
-| `login [-u <name>]` | Sign in; password, 2FA code and mailbox password are prompted |
+| `login [-u <name>]`, `login --browser` | Sign in; password, 2FA code and mailbox password are prompted. With `--browser` (`-b`) you sign in on Proton's page in a browser instead, on this or another device, and no password passes through protondrive; it waits up to 10 minutes |
 | `whoami` | Show the signed-in account and check that the keys unlock |
 | `logout` | End the session on the server and delete the local session |
 | `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+) or Windows DPAPI, or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required) |

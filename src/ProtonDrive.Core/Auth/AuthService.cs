@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using Proton.Drive.Sdk.Account;
 using Proton.Drive.Sdk.Account.Authentication;
@@ -117,6 +119,241 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
         {
             Array.Clear(password);
         }
+    }
+
+    /// <summary>
+    /// Signs in through the browser: asks Proton for a sign-in address, hands it to <paramref name="showSignInUrl"/>,
+    /// then waits (up to <see cref="BrowserLogin.MaxWait"/>) until the user has signed in there. No password passes
+    /// through this process.
+    /// </summary>
+    public async Task<AuthenticatedContext> LoginInBrowserAsync(Action<Uri> showSignInUrl, CancellationToken cancellationToken)
+    {
+        var trace = HttpTrace.For(driveOptions);
+        using var http = new HttpClient(new TracingHandler(trace) { InnerHandler = new HttpClientHandler() })
+        {
+            BaseAddress = ApiBaseUrl,
+            Timeout = TimeSpan.FromSeconds(60),
+        };
+        http.DefaultRequestHeaders.Add("x-pm-appversion", driveOptions.AppVersion);
+        if (!string.IsNullOrEmpty(driveOptions.UserAgent))
+        {
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", driveOptions.UserAgent);
+        }
+
+        string selector, userCode;
+        using (var init = await GetJsonAsync(http, "auth/v4/sessions/forks", cancellationToken).ConfigureAwait(false))
+        {
+            selector = RequiredString(init.RootElement, "Selector");
+            userCode = RequiredString(init.RootElement, "UserCode");
+        }
+
+        var key = RandomNumberGenerator.GetBytes(32);
+        byte[]? keyPassword = null;
+        var signedIn = false;
+        try
+        {
+            showSignInUrl(BrowserLogin.SignInUrl(BrowserLogin.ClientIdFor(driveOptions.AppVersion), userCode, key));
+
+            var deadline = DateTimeOffset.UtcNow + BrowserLogin.MaxWait;
+            JsonDocument fork;
+            while (true)
+            {
+                await Task.Delay(BrowserLogin.PollInterval, cancellationToken).ConfigureAwait(false);
+                using var response = await http.GetAsync($"auth/v4/sessions/forks/{Uri.EscapeDataString(selector)}", cancellationToken)
+                    .ConfigureAwait(false);
+
+                // 422: the user has not signed in yet.
+                if ((int)response.StatusCode == 422)
+                {
+                    if (DateTimeOffset.UtcNow > deadline)
+                    {
+                        throw new TimeoutException(
+                            $"The sign-in in the browser did not finish within {BrowserLogin.MaxWait.TotalMinutes:0} minutes.");
+                    }
+
+                    continue;
+                }
+
+                fork = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
+                break;
+            }
+
+            string sessionId, accessToken, refreshToken, userId;
+            IReadOnlyList<string>? scopes;
+            using (fork)
+            {
+                var root = fork.RootElement;
+                sessionId = RequiredString(root, "UID");
+                accessToken = RequiredString(root, "AccessToken");
+                refreshToken = RequiredString(root, "RefreshToken");
+                userId = RequiredString(root, "UserID");
+                scopes = root.TryGetProperty("Scopes", out var s) && s.ValueKind == JsonValueKind.Array
+                    ? [.. s.EnumerateArray().Select(x => x.GetString() ?? string.Empty)]
+                    : null;
+                keyPassword = BrowserLogin.DecryptKeyPassword(key, RequiredString(root, "Payload"));
+            }
+
+            signedIn = true;
+            return await OpenForkedSessionAsync(sessionId, userId, accessToken, refreshToken, scopes, keyPassword, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            if (keyPassword is not null)
+            {
+                CryptographicOperations.ZeroMemory(keyPassword);
+            }
+
+            if (!signedIn)
+            {
+                // Best effort: the sign-in address stops working at once instead of when the selector expires.
+                try
+                {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    using var _ = await http.DeleteAsync($"auth/v4/sessions/forks/{Uri.EscapeDataString(selector)}", cleanup.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+                {
+                }
+            }
+        }
+    }
+
+    private async Task<AuthenticatedContext> OpenForkedSessionAsync(
+        string sessionId,
+        string userId,
+        string accessToken,
+        string refreshToken,
+        IReadOnlyList<string>? scopes,
+        byte[] keyPassword,
+        CancellationToken cancellationToken)
+    {
+        var refreshStatus = new TokenRefreshStatus();
+        var options = new ProtonClientOptions
+        {
+            UserAgent = driveOptions.UserAgent,
+            CustomHttpMessageHandlerFactory = () => new ProtonHttpHandler(store, refreshStatus, HttpTrace.For(driveOptions)),
+        };
+
+        // The fork does not give the user's name, so the session is opened once to ask, then again under that name.
+        var probe = ProtonApiSession.Resume(
+            (SessionId)sessionId, "-", (UserId)userId, accessToken, refreshToken, scopes ?? [],
+            isWaitingForSecondFactorCode: false, PasswordMode.Single, accountBaseUrl: null, driveOptions.AppVersion, options);
+        if (scopes is null)
+        {
+            await probe.RefreshScopesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var http = probe.CreateHttpClientFactory(ApiBaseUrl).CreateClient();
+        string username;
+        List<string> userKeyIds;
+        using (var users = await GetJsonAsync(http, "core/v4/users", cancellationToken).ConfigureAwait(false))
+        {
+            var user = users.RootElement.GetProperty("User");
+            var name = user.TryGetProperty("Name", out var n) ? n.GetString() : null;
+            username = !string.IsNullOrEmpty(name) ? name : RequiredString(user, "Email");
+            userKeyIds = user.TryGetProperty("Keys", out var keys) && keys.ValueKind == JsonValueKind.Array
+                ? [.. keys.EnumerateArray().Select(k => RequiredString(k, "ID"))]
+                : [];
+        }
+
+        var passwordMode = PasswordMode.Single;
+        try
+        {
+            using var settings = await GetJsonAsync(http, "core/v4/settings", cancellationToken).ConfigureAwait(false);
+            if (settings.RootElement.TryGetProperty("UserSettings", out var userSettings)
+                && userSettings.TryGetProperty("Password", out var password)
+                && password.TryGetProperty("Mode", out var mode)
+                && mode.TryGetInt32(out var value)
+                && Enum.IsDefined((PasswordMode)value))
+            {
+                passwordMode = (PasswordMode)value;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or JsonException)
+        {
+            // Only shown by whoami; a single password is what a browser sign-in amounts to here.
+        }
+
+        var (currentAccess, currentRefresh) = await probe.TokenCredential.GetTokensAsync(cancellationToken).ConfigureAwait(false);
+        var session = ProtonApiSession.Resume(
+            (SessionId)sessionId, username, (UserId)userId, currentAccess, currentRefresh, probe.Scopes,
+            isWaitingForSecondFactorCode: false, passwordMode, accountBaseUrl: null, driveOptions.AppVersion, options);
+
+        // Proton encrypts all user keys with the one key password, the same secret a password login derives per key.
+        var passphrases = new Dictionary<string, string>();
+        foreach (var keyId in userKeyIds)
+        {
+            await session.SetAccountKeyPassphraseAsync(keyId, keyPassword, cancellationToken).ConfigureAwait(false);
+            passphrases[keyId] = Convert.ToBase64String(keyPassword);
+        }
+
+        var accountClient = CreateAccountClient(session);
+        await VerifyKeysAsync(accountClient, cancellationToken).ConfigureAwait(false);
+
+        var stored = new StoredSession
+        {
+            SessionId = sessionId,
+            Username = username,
+            UserId = userId,
+            AccessToken = currentAccess,
+            RefreshToken = currentRefresh,
+            Scopes = session.Scopes,
+            PasswordMode = (int)passwordMode,
+            KeyPassphrases = passphrases,
+        };
+
+        store.Save(stored);
+        AttachPersistence(session, stored);
+
+        return new AuthenticatedContext(session, accountClient, stored, driveOptions, refreshStatus);
+    }
+
+    private static readonly Uri ApiBaseUrl = new("https://drive-api.proton.me/");
+
+    private static async Task<JsonDocument> GetJsonAsync(HttpClient http, string path, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(path, cancellationToken).ConfigureAwait(false);
+        return await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        JsonDocument? json = null;
+        try
+        {
+            json = JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+        }
+
+        if (response.IsSuccessStatusCode && json is not null)
+        {
+            return json;
+        }
+
+        var error = json?.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("Error", out var e)
+            ? e.GetString()
+            : null;
+        json?.Dispose();
+        throw new InvalidOperationException(
+            $"Proton refused the browser sign-in ({(int)response.StatusCode} {response.ReasonPhrase}{(error is null ? "" : ": " + error)}).");
+    }
+
+    private static string RequiredString(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text
+            ? text
+            : throw new InvalidOperationException($"Proton's answer to the browser sign-in has no {name}.");
+
+    /// <summary>Traces the browser sign-in's own requests, like the SDK's (see <see cref="ProtonDriveOptions.HttpLog"/>).</summary>
+    private sealed class TracingHandler(HttpTrace trace) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            trace.SendAsync(request, base.SendAsync, cancellationToken);
     }
 
     public async Task<AuthenticatedContext> ResumeAsync(CancellationToken cancellationToken)
