@@ -15,6 +15,13 @@ All notable changes to protondrive-client are listed here, newest first. The for
   need attention show as macOS notifications. A synced folder in Documents, Desktop, Downloads or iCloud Drive needs
   Full Disk Access for protondrive, which `service enable` and `service status` point out.
 
+### Security
+
+- **System programs are started from their full path.** On Windows, `service enable`, `disable` and `status` ran
+  `schtasks.exe` by name, so a `schtasks.exe` in the current folder would have run instead; on macOS the browser
+  sign-in found `open` through `PATH`. Both now come from the system folder. The security review
+  ([docs/SECURITY-REVIEW.md](SECURITY-REVIEW.md)) is updated for 0.4.2: browser sign-in, Windows and macOS, npm.
+
 ## [0.4.1] - 2026-12-02
 
 ### Added

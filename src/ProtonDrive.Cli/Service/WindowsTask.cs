@@ -178,7 +178,8 @@ internal static class WindowsTask
 
     private static (int ExitCode, string Output) Schtasks(params string[] args)
     {
-        var startInfo = new ProcessStartInfo("schtasks.exe")
+        // A full path: by name alone, Windows would look in the current folder first.
+        var startInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

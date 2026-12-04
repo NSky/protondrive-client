@@ -97,7 +97,7 @@
     </g>
     <g transform="translate(744 380)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="42" y="21">Background sync (Linux, macOS, Win)</text>
+      <text x="42" y="21">Background sync</text>
     </g>
     <g transform="translate(744 422)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
