@@ -69,6 +69,46 @@ Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.c
 }
 ```
 
+Claude Desktop: Settings → Developer → Edit Config opens `claude_desktop_config.json`; restart Claude Desktop after
+editing it. No Developer section? Open the app menu (☰ in the top-left on Windows and Linux, the menu bar on macOS),
+then Help → Troubleshooting → Enable Developer Mode; Developer → Reload MCP Configuration then saves the restart. On
+Windows, a Claude Desktop installed as an MSIX package reads its config from a virtualized location, while Edit
+Config opens the real `%APPDATA%\Claude\claude_desktop_config.json`, and the two files never sync.
+
+Cursor: `.cursor/mcp.json` in a project, or `~/.cursor/mcp.json` for all of them. Windsurf:
+`~/.codeium/windsurf/mcp_config.json`. Both take the `mcpServers` entry above.
+
+Codex:
+
+```bash
+codex mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.protondrive]
+command = "protondrive"
+args = ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+```
+
+VS Code / GitHub Copilot: `.vscode/mcp.json` in a workspace, or *MCP: Open User Configuration* for all of them:
+
+```json
+{
+  "servers": {
+    "protondrive": {
+      "type": "stdio",
+      "command": "protondrive",
+      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+On Windows, write the folder as a Windows path with doubled backslashes in JSON (`"C:\\Users\\you\\ProtonDrive-AI"`),
+and in TOML in single quotes (`'C:\Users\you\ProtonDrive-AI'`).
+
 Installed with npm (`npm install -g @nskylabs/protondrive-cli`), the command is the same `protondrive`. A client can also
 start it through `npx`, without a global install:
 

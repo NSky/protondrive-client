@@ -5,9 +5,9 @@
 
 # protondrive-client
 
-Command-line client (CLI) for Proton Drive, written in C# on top of the
-[Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with bidirectional synchronization of local
-folders and built-in MCP server for AI assistants.
+Command-line client (CLI) for Proton Drive on Linux, Windows and macOS, written in C# on top of the
+[Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with two-way sync of local folders, background sync and a
+built-in MCP server for AI assistants.
 
 > [!NOTE]
 > This is unofficial, third-party software. It is not affiliated with, endorsed by or
@@ -21,6 +21,7 @@ folders and built-in MCP server for AI assistants.
 - [Features](#features)
 - [Install](#install)
   - [Install details](#install-details)
+- [Quick start](#quick-start)
 - [Sync](#sync)
   - [Running it in the background](#running-it-in-the-background)
   - [How sync works](#how-sync-works)
@@ -42,9 +43,10 @@ folders and built-in MCP server for AI assistants.
 - **Built on Proton's own open-source libraries:** the [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk)
   and Proton's [cryptography library](https://github.com/ProtonDriveApps/dotnet-crypto). Login, keys,
   encryption and API calls all go through Proton's code; this project adds the command line, the sync
-  engine and MCP server for AI assistants
-- **Your password stays with Proton's code.** It is never stored, logged or accepted on the command line, and
-  the login itself is Proton's (SRP: the password is not sent to the server). The
+  engine and MCP server for AI assistants.
+- **Your password stays with Proton.** With `protondrive login --browser` you sign in on Proton's own page, and this
+  app never sees your password. Typed in the terminal instead, it is never stored, logged or accepted on the command
+  line, and the login itself is Proton's (SRP: the password is not sent to the server). The
   [security review](docs/SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
   are handled.
 - **Sync follows the Drive events feed.** After the first sync, it asks Drive what changed since the last pass
@@ -113,72 +115,85 @@ npm install -g @nskylabs/protondrive-cli     # update: npm update -g @nskylabs/p
 
 #### Or from the release archive if you don't want Node.js and npm:
 
-Download the archive for your platform from the [releases page](https://github.com/NSky/protondrive-client/releases),
-unpack it anywhere and add the unpacked folder to your `PATH`. On Windows, in PowerShell:
+Download the archive for your platform from the [releases page](https://github.com/NSky/protondrive-client/releases).
+On Windows, in PowerShell, unpack it into your programs folder and add that to your `PATH`:
 
 ```powershell
-Expand-Archive protondrive-0.4.2-win-x64.zip $env:LOCALAPPDATA\Programs    # or -win-arm64.zip
+Expand-Archive protondrive-0.4.2-win-x64.zip $env:TEMP\protondrive -Force                 # or -win-arm64.zip
+Move-Item $env:TEMP\protondrive\protondrive-0.4.2-win-x64 $env:LOCALAPPDATA\Programs\protondrive
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\protondrive", 'User')
 ```
 
-On macOS (`-osx-arm64` for Apple Silicon, `-osx-x64` for Intel):
+Then open a new terminal. On macOS (`-osx-arm64` for Apple Silicon, `-osx-x64` for Intel):
 
 ```bash
 tar -xzf protondrive-0.4.2-osx-arm64.tar.gz
-xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64     # macOS blocks unsigned downloads until this
+xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64          # macOS blocks unsigned downloads until this
+mkdir -p ~/Applications && mv protondrive-0.4.2-osx-arm64 ~/Applications/protondrive
+sudo mkdir -p /usr/local/bin && sudo ln -sf ~/Applications/protondrive/protondrive /usr/local/bin/protondrive
 ```
 
-Then [log in and add a folder](#sync), or [connect your AI assistant](#ai-assistants-mcp). To build it yourself, see
-[Building from source](#building-from-source).
+Then go on to [Quick start](#quick-start). To build it yourself, see [Building from source](#building-from-source).
 
 ### Install details
 
-On Windows and macOS `protondrive service enable` works from npm; on Linux it needs the systemd
-units from a package or `install.sh`. A Linux package and `sudo npm install -g` both put the command in
-`/usr/bin/protondrive` when npm installs into `/usr` (Arch, Fedora), so they clash: to have both, install npm
-packages in your home folder, without sudo (`npm config set prefix ~/.local`).
+**npm and a Linux package together:** both put the command in `/usr/bin/protondrive` when npm installs into `/usr`
+(Arch, Fedora), so they clash. To have both, install npm packages in your home folder, without sudo
+(`npm config set prefix ~/.local`).
 
-**Windows and macOS archives** are not signed by a publisher. Windows SmartScreen warns on first run ("More info",
-then "Run anyway"), and macOS refuses a downloaded copy until its quarantine flag is cleared, as above. The npm
-install needs neither step.
+**Windows and macOS archives** are not signed by a publisher: Windows SmartScreen warns on first run ("More info",
+then "Run anyway"), and macOS needs the `xattr` command above. The npm install needs neither.
 
-**On Linux**, **protondrive-client** is installed system-wide, so every user on the machine can use it. Each user then signs in
+**On Linux**, protondrive-client is installed system-wide, so every user on the machine can use it. Each user then signs in
 and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
+
+## Quick start
+
+As yourself, not with sudo. Sign in first:
+
+```bash
+protondrive login --browser     # on Proton's own page; or plain 'protondrive login' to type it in the terminal
+```
+
+Then sync a folder:
+
+```bash
+protondrive sync add ~/Proton /Backup/Laptop     # a local folder, then a Proton Drive folder; either is created
+protondrive sync --dry-run                       # see what the first sync would do
+protondrive service enable                       # keep them in sync in the background
+```
+
+Or let your AI assistant use Proton Drive (Claude Code here; [other clients](#add-it-to-your-ai-tool)):
+
+```bash
+claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
 
 ## Sync
 
-Choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
+Once you are logged in, choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
 
 ```bash
-protondrive login                              # or: protondrive login --browser
 protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Proton Drive folder; creates either if missing
 protondrive sync --dry-run                     # show what the first sync would do
 protondrive sync                               # one pass over all synced folders
+protondrive sync status                        # synced folders, last sync, anything that needs attention
 ```
 
 On Windows the local folder uses backslashes, and the Proton Drive folder still uses `/`:
 `protondrive sync add C:\Users\you\Proton /Backup/Laptop`.
 
-`protondrive login` asks for your password, 2FA code and mailbox password in the terminal. With `--browser` you sign
-in on Proton's own page instead, as with Proton's apps, and no password passes through this application.
-
-> [!WARNING]
-> Sync keeps you signed in, and anyone who gets a copy of the saved login can reach and decrypt your files until you
-> run `protondrive logout`. With systemd 256 or newer it is encrypted by default (`~/.config/protondrive/session.cred`),
-> so a copy is useless on another computer or to another user, and background sync keeps working, also after a
-> reboot. `protondrive session status` shows how yours is stored; if it is a plain file (`session.json`, saved by an
-> older version), encrypt it:
->
-> ```bash
-> protondrive session encrypt
-> ```
->
-> See [Where data is stored](#where-data-is-stored) for what this protects and what it doesn't.
-
 ### Running it in the background
 
-To keep your folders in sync without a terminal open, run it as your own systemd user service (on Windows a scheduled
-task, on macOS a launch agent: see below). On Linux it keeps going after you log out and starts again at boot. There are two modes: pick one, you
-don't need both. Enabling one turns the other off.
+To keep your folders in sync without a terminal open, `protondrive service enable` runs it in the background under
+your own user, with no administrator rights:
+
+- **Linux:** a systemd user service. It keeps going after you log out and starts again at boot.
+- **Windows:** a Task Scheduler task, `protondrive sync (<your user name>)`, while you are logged on. No window opens.
+- **macOS:** a launch agent, `~/Library/LaunchAgents/io.github.nsky.protondrive.sync.plist`, while you are logged in.
+  It shows under System Settings → General → Login Items as `protondrive`, and problems show as notifications.
+
+There are two modes. Enabling one turns the other off.
 
 **Watch mode, the best choice for most users.** It syncs continuously: local changes within seconds, changes in
 Proton Drive within about 30 seconds.
@@ -194,12 +209,15 @@ matter and you'd rather not have a program running all the time.
 protondrive service enable --timer
 ```
 
-To check on it, or see its logs:
+To check on it, with the last lines of its log:
 
 ```bash
 protondrive service status
-journalctl --user -u protondrive-sync-watch     # timer mode: -u protondrive-sync
 ```
+
+The full log is in the journal on Linux (`journalctl --user -u protondrive-sync-watch`, timer mode:
+`-u protondrive-sync`), in `%LOCALAPPDATA%\protondrive\state\logs\sync.log` on Windows and in
+`~/Library/Application Support/protondrive/state/logs/sync.log` on macOS.
 
 To stop it (either mode):
 
@@ -210,16 +228,21 @@ protondrive service disable
 macOS keeps background programs out of your Documents, Desktop and Downloads folders and iCloud Drive until you allow
 it: a synced folder there fails with "Operation not permitted". `service enable` and `service status` say so when it
 applies. Give protondrive Full Disk Access: System Settings → Privacy & Security → Full Disk Access, click +, press
-Cmd+Shift+G and enter the path `which protondrive` prints (for npm, the platform package's program it points to), then
-run `protondrive service enable` again. A folder elsewhere in your home folder needs nothing.
+Cmd+Shift+G and enter the program's real path, which `service enable` shows when this applies (or
+`realpath "$(which protondrive)"`), then run `protondrive service enable` again. A folder elsewhere in your home
+folder needs nothing.
 
 To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
 
 Good to know:
 
-- Each user runs their own service under their own account, independently of other users. `service enable` also
-  enables *linger* for you (`loginctl enable-linger`), which lets the service run while you are logged out. If the
-  system does not allow that, it prints the command an administrator can run (`sudo loginctl enable-linger <user>`).
+- **Added or removed a folder?** Watch mode reads the list of synced folders when it starts. After `sync add` or
+  `sync remove`, run `protondrive service enable` again to restart it on the new list. Timer mode picks it up at its
+  next run.
+- Each user runs their own background sync under their own account, independently of other users.
+- On Linux, `service enable` also enables *linger* for you (`loginctl enable-linger`), which lets the service run
+  while you are logged out. If the system does not allow that, it prints the command an administrator can run
+  (`sudo loginctl enable-linger <user>`).
 - A sync started by hand while the service runs is safe: two passes on the same folder never overlap.
 - If your Proton session ends, the watch service stops and stays stopped, on Windows and macOS too (it does not retry
   every minute, and at the next login it stops again at once). Run `protondrive login`, then `protondrive service enable`
@@ -234,7 +257,7 @@ keep both versions), the safety checks against accidents, and what is not synced
 
 `protondrive mcp` lets AI assistants such as Claude Code, Claude Desktop or Cursor use your Proton Drive through the
 [Model Context Protocol](https://modelcontextprotocol.io). It uses your `protondrive login`, and runs safely alongside
-the sync service.
+the sync service. Log in first (see [Quick start](#quick-start)).
 
 **It runs on your computer.** The AI client starts it and talks to it over stdin and stdout; it **never listens on
 the network**, so nothing else on your computer, and no web page, can reach it. Your files are downloaded and
@@ -282,47 +305,8 @@ Developer → Reload MCP Configuration after each edit.
 location, while Edit Config opens the real <code>%APPDATA%\Claude\claude_desktop_config.json</code>, and the two
 files never sync.</sub>
 
-**Codex**
-
-```bash
-codex mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
-```
-
-or in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.protondrive]
-command = "protondrive"
-args = ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
-```
-
-**VS Code / GitHub Copilot**: `.vscode/mcp.json` in a workspace, or *MCP: Open User Configuration* for all of them:
-
-```json
-{
-  "servers": {
-    "protondrive": {
-      "type": "stdio",
-      "command": "protondrive",
-      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
-    }
-  }
-}
-```
-
-**Cursor, Windsurf and others**: `.cursor/mcp.json`, `~/.codeium/windsurf/mcp_config.json` or your client's MCP
-settings:
-
-```json
-{
-  "mcpServers": {
-    "Proton Drive": {
-      "command": "protondrive",
-      "args": ["mcp", "--root", "/Shared with AI", "--local-dir", "/home/you/ProtonDrive-AI"]
-    }
-  }
-}
-```
+**Codex, VS Code / GitHub Copilot, Cursor, Windsurf and others:** most take the same `mcpServers` entry as Claude
+Desktop, in their own config file; [Setting it up](docs/MCP.md#setting-it-up) has the command or file for each.
 
 Then restart or reload the client and ask: *"What's in my Proton Drive?"*
 
@@ -357,9 +341,9 @@ projects.
 
 | Command | Also | What it does |
 | --- | --- | --- |
-| `login`, `logout` | | Sign in (password, 2FA code and mailbox password are asked for), or end the session |
+| `login [--browser]`, `logout` | | Sign in, on Proton's page with `--browser` or in the terminal; or end the session |
 | `whoami` | `status` | Show the signed-in account |
-| `session status\|encrypt\|decrypt` | | Show how the saved login is stored, or encrypt it with `systemd-creds` |
+| `session status\|encrypt\|decrypt` | | Show how the saved login is stored, or encrypt it (`systemd-creds` on Linux, DPAPI on Windows) |
 | `ls [path]` | `list` | List a folder in My files |
 | `info <path>...` | `stat` | Show everything Proton Drive knows about a file or folder |
 | `download <path> <local-folder>` | `get` | Download a file or folder |
@@ -404,16 +388,34 @@ sudo protondrive-0.4.2-linux-x64/install.sh                      # release archi
 
 ```powershell
 protondrive service disable                   # if background sync is on
-npm update -g @nskylabs/protondrive-cli       # npm; for an archive, unpack the new one over the old folder
+npm update -g @nskylabs/protondrive-cli       # with npm
 protondrive service enable                    # turn background sync on again
+```
+
+With the release archive, between those two `service` commands:
+
+```powershell
+Expand-Archive protondrive-0.4.2-win-x64.zip $env:TEMP\protondrive -Force
+Copy-Item $env:TEMP\protondrive\protondrive-0.4.2-win-x64\* $env:LOCALAPPDATA\Programs\protondrive -Recurse -Force
 ```
 
 **On macOS**, update, then restart background sync on the new version:
 
 ```bash
-npm update -g @nskylabs/protondrive-cli       # npm; for an archive, unpack the new one and clear its quarantine flag
+npm update -g @nskylabs/protondrive-cli       # with npm
 protondrive service enable                    # if background sync is on
 ```
+
+With the release archive, instead of `npm update`:
+
+```bash
+tar -xzf protondrive-0.4.2-osx-arm64.tar.gz
+xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64
+rm -rf ~/Applications/protondrive && mv protondrive-0.4.2-osx-arm64 ~/Applications/protondrive
+```
+
+If `service status` then reports "Operation not permitted", give the new version Full Disk Access again (see
+[Running it in the background](#running-it-in-the-background)).
 
 ## Uninstall
 
@@ -456,7 +458,8 @@ sudo ./install.sh --uninstall
 npm uninstall -g @nskylabs/protondrive-cli
 ```
 
-**Windows or macOS release archive**: delete the folder you unpacked, and take it out of your `PATH`.
+**Windows or macOS release archive**: delete the program's folder (`%LOCALAPPDATA%\Programs\protondrive`, or
+`~/Applications/protondrive` and the link `/usr/local/bin/protondrive`), and on Windows take it out of your `PATH`.
 
 **Built from source**, from the source folder
 
@@ -468,24 +471,26 @@ Users' logins, settings and sync state in their home folders are left in place, 
 
 ## Where data is stored
 
-| What | Where |
-| --- | --- |
-| Session: tokens and the key passphrases derived from your password (`0600`) | `~/.config/protondrive/session.json`, or `session.cred` when encrypted |
-| Synced folder pairs | `~/.config/protondrive/sync.json` |
-| Sync state databases and locks | `~/.local/state/protondrive/sync/` (`$XDG_STATE_HOME`) |
-| Downloads in progress, local trash | `<synced folder>/.protondrive/` |
+| What | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Saved login (session) | `~/.config/protondrive/session.cred` (encrypted) or `session.json` | `%LOCALAPPDATA%\protondrive\session.cred` (encrypted) | `~/Library/Application Support/protondrive/session.json` |
+| Synced folder pairs | `~/.config/protondrive/sync.json` | `%LOCALAPPDATA%\protondrive\sync.json` | `~/Library/Application Support/protondrive/sync.json` |
+| Sync state databases and locks | `~/.local/state/protondrive/sync/` | `%LOCALAPPDATA%\protondrive\state\sync\` | `~/Library/Application Support/protondrive/state/sync/` |
+| Background sync log | the user journal | `%LOCALAPPDATA%\protondrive\state\logs\` | `~/Library/Application Support/protondrive/state/logs/` |
+| Downloads in progress, local trash | `<synced folder>/.protondrive/` | the same | the same |
 
-On Windows the first two are in `%LOCALAPPDATA%\protondrive\` and the sync state in its `state\sync\` subfolder;
-on macOS in `~/Library/Application Support/protondrive/` and its `state/sync/`. On Windows the session is
-`session.cred`, encrypted with DPAPI (bound to your Windows user) unless you turn that off with
-`protondrive session decrypt`.
+On Linux, `$XDG_CONFIG_HOME` and `$XDG_STATE_HOME` move the first three. Every file is readable only by you.
 
-Your password itself is never stored. The session file, however, is as good as a login: its tokens give access
-to the account, and the key passphrases decrypt your files. Keep `~/.config/protondrive` out of backups and dotfile
-repositories, and if the file is ever copied or shared, run `protondrive logout` (which ends the session on the
-server) and log in again.
+Your password itself is never stored. The saved login, however, is as good as a login: its tokens give access to
+the account, and the key passphrases derived from your password decrypt your files. Keep the `protondrive` folder
+above out of backups and dotfile repositories, and if the file is ever copied or shared, run `protondrive logout`
+(which ends the session on the server) and log in again.
 
-**Encrypting the session.** With systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
+**On Windows** the saved login is encrypted with DPAPI by default, bound to your Windows user: a copy is useless to
+another user or on another computer. **On macOS** it is a plain file readable only by you; there is no encryption
+yet. `protondrive session status` shows how yours is stored.
+
+**On Linux**, with systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
 default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
 encrypting fails, the login is saved as a plain file instead. A login saved as a plain file before (by an older
 version, or on an older systemd) stays plain until you run `protondrive session encrypt`. A copy of
@@ -495,9 +500,9 @@ so with encryption on every command starts that much later (the watch service on
 again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, after a warning and a
 y/N question (`--yes` skips them), and `protondrive session status` shows which it is.
 
-This protects copies of the file, not your running account: programs running as you can still ask systemd to
-decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled system),
-the session cannot be decrypted any more: `protondrive logout` still removes it, then log in again.
+Encryption, on Linux and on Windows, protects copies of the file, not your running account: programs running as you
+can still decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled
+system), the session cannot be decrypted any more: `protondrive logout` still removes it, then log in again.
 
 Several processes can use the session at once, for example the sync service and a command run by hand. Proton
 refresh tokens can only be used once, so token refreshes are coordinated through a lock file
