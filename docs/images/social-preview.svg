@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   GitHub social preview for NSky/protondrive-client.
-  1280x640 (2:1). All text and key elements stay inside the safe area x 80-1200, y 80-560 (a 40pt border at 2x),
-  so nothing is cropped where the image is shown smaller or cut to another ratio. Only the background bleeds.
+  1280x640 (2:1). All text and key elements stay inside the safe area x 64-1216, y 48-604, so nothing is cropped
+  where the image is shown smaller or cut to another ratio. Only the background bleeds.
   Render: rsvg-convert -w 1280 -h 640 social-preview.svg -o social-preview.png
-  Deliberately no Proton logo or brand colours: this is an unofficial project.
+  Deliberately no Proton logo or brand colours, and no AI vendor's logo: this is an unofficial project.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
   <defs>
@@ -20,6 +20,10 @@
       <stop offset="0" stop-color="#111827"/>
       <stop offset="1" stop-color="#0d1424"/>
     </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset="1" stop-color="#0d9488"/>
+    </linearGradient>
   </defs>
 
   <!-- Background (full bleed, decorative) -->
@@ -30,49 +34,85 @@
   </g>
 
   <!-- Title block -->
-  <text x="80" y="112" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="600"
+  <text x="64" y="84" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="600"
         letter-spacing="3" fill="#2dd4bf">NSKY LABS</text>
-  <text x="78" y="182" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="74" font-weight="700"
+  <text x="62" y="156" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="74" font-weight="700"
         fill="#f1f5f9">protondrive</text>
-  <text x="80" y="228" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="27" fill="#94a3b8">Command-line client for Proton Drive, with two-way folder sync and MCP</text>
+  <g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="28" fill="#94a3b8">
+    <text x="64" y="204">Proton Drive CLI client with two-way sync</text>
+    <text x="64" y="240">and an MCP server for AI assistants</text>
+  </g>
 
   <!-- Terminal -->
-  <g transform="translate(80 268)">
-    <rect width="640" height="268" rx="14" fill="url(#term)" stroke="#1f2d47" stroke-width="2"/>
+  <g transform="translate(64 280)">
+    <rect width="632" height="268" rx="14" fill="url(#term)" stroke="#1f2d47" stroke-width="2"/>
     <circle cx="26" cy="24" r="7" fill="#ef4444" fill-opacity="0.85"/>
     <circle cx="48" cy="24" r="7" fill="#f59e0b" fill-opacity="0.85"/>
     <circle cx="70" cy="24" r="7" fill="#22c55e" fill-opacity="0.85"/>
-    <path d="M0 48H640" stroke="#1f2d47" stroke-width="2"/>
+    <path d="M0 48H632" stroke="#1f2d47" stroke-width="2"/>
     <g font-family="DejaVu Sans Mono, monospace" font-size="21" xml:space="preserve">
-      <text x="26" y="88"><tspan fill="#2dd4bf">$</tspan><tspan fill="#e2e8f0"> protondrive login</tspan></text>
-      <text x="26" y="124"><tspan fill="#2dd4bf">$</tspan><tspan fill="#e2e8f0"> protondrive sync add ~/Proton /Laptop</tspan></text>
+      <text x="26" y="88"><tspan fill="#2dd4bf">$</tspan><tspan fill="#e2e8f0"> protondrive login --browser</tspan></text>
+      <text x="26" y="124"><tspan fill="#2dd4bf">$</tspan><tspan fill="#e2e8f0"> protondrive sync add ~/Documents /LaptopDocs</tspan></text>
       <text x="26" y="160"><tspan fill="#2dd4bf">$</tspan><tspan fill="#e2e8f0"> protondrive service enable</tspan></text>
       <text x="26" y="196" fill="#94a3b8">Background sync enabled: continuously.</text>
-      <text x="26" y="232"><tspan fill="#94a3b8">~/Proton ⇄ /Laptop: </tspan><tspan fill="#4ade80">synced (12 changes)</tspan></text>
+      <text x="26" y="232"><tspan fill="#94a3b8">~/Documents ⇄ /LaptopDocs: </tspan><tspan fill="#4ade80">synced (12 changes)</tspan></text>
+    </g>
+  </g>
+
+  <!-- Chat with an AI assistant that uses the MCP server -->
+  <g transform="translate(736 48)">
+    <rect width="480" height="268" rx="14" fill="url(#term)" stroke="#1f2d47" stroke-width="2"/>
+
+    <!-- The user's message -->
+    <text x="460" y="30" text-anchor="end" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="14"
+          font-weight="600" letter-spacing="1" fill="#64748b">YOU</text>
+    <rect x="84" y="40" width="376" height="42" rx="21" fill="url(#bubble)"/>
+    <text x="444" y="67" text-anchor="end" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20"
+          font-weight="600" fill="#ffffff">Claude, what's in my Proton Drive?</text>
+
+    <!-- The assistant's answer -->
+    <circle cx="33" cy="114" r="13" fill="#a78bfa" fill-opacity="0.22"/>
+    <path d="M33 105l2.4 6.6 6.6 2.4-6.6 2.4-2.4 6.6-2.4-6.6-6.6-2.4 6.6-2.4z" fill="#c4b5fd"/>
+    <text x="56" y="120" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700"
+          fill="#e2e8f0">Claude</text>
+    <rect x="288" y="101" width="172" height="26" rx="6" fill="#1e293b" stroke="#334155"/>
+    <text x="374" y="119" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="14"
+          fill="#94a3b8">MCP: list_folder</text>
+    <text x="56" y="154" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#cbd5e1">2 folders and 1 file in My files:</text>
+    <g font-family="DejaVu Sans Mono, monospace" font-size="17">
+      <text x="56" y="188" fill="#2dd4bf">Documents/</text>
+      <text x="460" y="188" text-anchor="end" fill="#94a3b8">14 items</text>
+      <text x="56" y="216" fill="#2dd4bf">Photos/</text>
+      <text x="460" y="216" text-anchor="end" fill="#94a3b8">2,318 items</text>
+      <text x="56" y="244" fill="#e2e8f0">report.pdf</text>
+      <text x="460" y="244" text-anchor="end" fill="#94a3b8">1.2 MB</text>
     </g>
   </g>
 
   <!-- Features -->
-  <g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="25" fill="#e2e8f0">
-    <g transform="translate(768 292)">
+  <g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" fill="#e2e8f0">
+    <g transform="translate(744 338)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="42" y="21">Two-way sync, conflicts kept</text>
+      <text x="42" y="21">Smart two-way sync</text>
     </g>
-    <g transform="translate(768 340)">
+    <g transform="translate(744 380)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="42" y="21">Background service (systemd)</text>
+      <text x="42" y="21">Background sync (Linux, macOS, Win)</text>
     </g>
-    <g transform="translate(768 388)">
+    <g transform="translate(744 422)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="42" y="21">Nothing deleted permanently</text>
+      <text x="42" y="21">Cloud file management</text>
     </g>
-    <g transform="translate(768 436)">
+    <g transform="translate(744 464)">
+      <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="42" y="21">End-to-end encrypted, Proton SDK</text>
+    </g>
+    <g transform="translate(744 506)">
       <path d="M2 12l8 8 16-16" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="42" y="21">AI assistants via MCP</text>
     </g>
   </g>
 
-  <!-- Footer (inside the safe area) -->
-  <text x="768" y="510" font-family="DejaVu Sans Mono, monospace" font-size="18" fill="#2dd4bf">github.com/NSky/protondrive-client</text>
-  <text x="768" y="538" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" fill="#64748b">Not affiliated with Proton AG · MIT License</text>
+  <!-- Footer: one centred line across the bottom of the safe area -->
+  <text x="640" y="602" text-anchor="middle" font-size="17" fill="#64748b" xml:space="preserve"><tspan font-family="DejaVu Sans Mono, monospace" font-size="18" fill="#2dd4bf">github.com/NSky/protondrive-client</tspan><tspan font-family="Noto Sans, DejaVu Sans, sans-serif">   ·   Not affiliated with Proton AG   ·   MIT License   ·   © 2026 nSky Labs</tspan></text>
 </svg>
