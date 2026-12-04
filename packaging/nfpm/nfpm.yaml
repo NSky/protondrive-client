@@ -13,8 +13,8 @@ arch: ${NFPM_ARCH}
 platform: linux
 section: net
 priority: optional
-maintainer: NSky Labs <NSky@users.noreply.github.com>
-vendor: NSky Labs
+maintainer: nSky Labs <NSky@users.noreply.github.com>
+vendor: nSky Labs
 homepage: https://github.com/NSky/protondrive-client
 license: MIT
 description: |-
