@@ -6,8 +6,9 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>
 /// Persists the session in a file readable only by the current user: plain JSON (<c>session.json</c>), or encrypted
-/// (<c>session.cred</c>): by default with DPAPI on Windows and with systemd-creds where systemd 256 or newer is
-/// installed (see <see cref="ISessionProtector.EncryptsByDefault"/>), otherwise once the user turns it on.
+/// (<c>session.cred</c>): by default with DPAPI on Windows, with a key in the keychain on macOS and with systemd-creds
+/// where systemd 256 or newer is installed (see <see cref="ISessionProtector.EncryptsByDefault"/>), otherwise once the
+/// user turns it on.
 /// </summary>
 /// <remarks>
 /// <para>

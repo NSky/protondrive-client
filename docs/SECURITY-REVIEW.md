@@ -13,8 +13,8 @@ so you can check it yourself.
 release, 2026-12-03). That is the code under `src/`, the packaging scripts, systemd units and npm packages under
 `packaging/`, and the GitHub workflows that build the releases and the Proton packages. It looked hardest at what
 changed since the previous review (commit `f9f19c9`, version 0.3.0): sign-in in the browser, the Windows and macOS
-builds (session encryption with DPAPI, background sync with Task Scheduler and launchd, notifications, Windows paths
-in the MCP server), and the npm packages. Proton's own libraries, the
+builds (session encryption with DPAPI and the macOS keychain, background sync with Task Scheduler and launchd,
+notifications, Windows paths in the MCP server), and the npm packages. Proton's own libraries, the
 [Drive SDK](https://github.com/ProtonDriveApps/sdk) and [dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto),
 were only read where this app calls them, not audited. The project ran the review itself with an AI assistant
 (Claude): one pass over all the code, then a separate check of each possible issue. **It is not an independent,
@@ -79,8 +79,14 @@ earlier reviews were fixed in versions 0.2.10 and 0.3.0.
   an extra value of this app's own mixed in (`SessionProtector.cs`, `DpapiProtector`), so a copy of the file is
   useless to another user or on another computer. As with systemd-creds, programs running as you can decrypt it.
   Windows has no `0600`: the files are in your own `%LOCALAPPDATA%` folder, which only you (and administrators) can
-  open, and never in the roaming profile, so a domain does not copy the session to other computers. On macOS the
-  session is a plain file with mode `0600`.
+  open, and never in the roaming profile, so a domain does not copy the session to other computers.
+- **On macOS, encrypted with a key in the keychain by default.** A new login is encrypted with AES-256-GCM under a
+  random 256-bit key kept as a generic password in your login keychain (`src/ProtonDrive.Core/Auth/KeychainProtector.cs`).
+  The key is created and read through Apple's `/usr/bin/security`: it is stored with `security -i`, which reads the
+  command from standard input, so the key is never on a command line, and read back with
+  `find-generic-password -w`. Because that Apple program owns the keychain item's access list, a new version of
+  protondrive reads it without a keychain prompt. The file itself has mode `0600`. As elsewhere, programs running as
+  you can read the key while the keychain is unlocked.
 - **Turning encryption off asks first.** `protondrive session decrypt` shows a warning in red, explaining that a
   plain copy works without your password or two-factor code, and asks before it changes anything. Without a
   terminal it refuses unless you add `--yes` (`src/ProtonDrive.Cli/Session/SessionCommand.cs`).
@@ -195,7 +201,7 @@ the background:
 | --- | --- |
 | Linux | `systemctl`, `loginctl`, `systemd-creds`, `notify-send` (or `gdbus`), `xdg-open` |
 | Windows | `schtasks.exe` and `conhost.exe` from the Windows system folder, and the browser through the shell |
-| macOS | `/bin/launchctl`, `/usr/bin/osascript`, `/usr/bin/open` |
+| macOS | `/bin/launchctl`, `/usr/bin/osascript`, `/usr/bin/open`, `/usr/bin/security` |
 
 Each is started directly with a list of arguments, never through a shell, so no name or path can be interpreted as
 a command (`src/ProtonDrive.Cli/Service/`, `src/ProtonDrive.Cli/Notifications/DesktopNotifier.cs`,

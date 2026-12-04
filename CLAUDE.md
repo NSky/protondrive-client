@@ -74,7 +74,8 @@ The libraries take their folders and identity from `ProtonDriveOptions` (Core): 
 `ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
 Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
 The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+ (a new login falls back to plain if encrypting fails),
-DPAPI on Windows by default (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
+DPAPI on Windows by default, AES-GCM under a key in the login keychain on macOS by default (`KeychainProtector`,
+through `/usr/bin/security`) (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
 only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.
 The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
 once with `AppInfo.ForThisUser()` and passes them down; `AuthenticatedContext.Options` and `SyncPairStore.Options`

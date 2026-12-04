@@ -152,7 +152,7 @@ client does not time out on first start). Then, in the commands and configs abov
 | Two-way folder sync | Keep any number of local folders and Drive folders in sync, once or continuously, also in the background (systemd on Linux, Task Scheduler on Windows, launchd on macOS) |
 | Safe sync | Nothing is deleted permanently, conflicts keep both versions, an edit wins over a deletion, and mass local deletions or a suddenly empty folder are held back instead of spreading to Proton Drive |
 | Sync-aware AI | The MCP server runs alongside the sync service, and tells the model what the next sync will do after a move |
-| Encrypted session at rest | The saved login is encrypted with systemd-creds on Linux (systemd 256+) and DPAPI on Windows |
+| Encrypted session at rest | The saved login is encrypted with systemd-creds on Linux (systemd 256+), DPAPI on Windows and the keychain on macOS |
 | No dependencies | One self-contained program for Linux, Windows and macOS, x64 and arm64; Node.js only starts it |
 
 ## Safety

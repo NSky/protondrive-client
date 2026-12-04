@@ -6,7 +6,7 @@
 # protondrive-client
 
 Command-line client (CLI) for Proton Drive on Linux, Windows and macOS, written in C# on top of the
-[Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with two-way sync of local folders, background sync and a
+[Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with two-way synchronization of local folders, background sync and a
 built-in MCP server for AI assistants.
 
 > [!NOTE]
@@ -42,14 +42,14 @@ built-in MCP server for AI assistants.
   encryption.
 - **Built on Proton's own open-source libraries:** the [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk)
   and Proton's [cryptography library](https://github.com/ProtonDriveApps/dotnet-crypto). Login, keys,
-  encryption and API calls all go through Proton's code; this project adds the command line, the sync
+  encryption and API calls all go through Proton's code; this project adds the command line, the synchronization
   engine and MCP server for AI assistants.
 - **Your password stays with Proton.** With `protondrive login --browser` you sign in on Proton's own page, and this
   app never sees your password. Typed in the terminal instead, it is never stored, logged or accepted on the command
   line, and the login itself is Proton's (SRP: the password is not sent to the server). The
   [security review](docs/SECURITY-REVIEW.md) shows, with references to the code, how your password, session and files
   are handled.
-- **Sync follows the Drive events feed.** After the first sync, it asks Drive what changed since the last pass
+- **Sync follows the Drive events feed.** After the first synchronization, it asks Drive what changed since the last pass
   instead of walking the whole remote folder tree each time. That keeps it fast, and light on the API, with
   large folders. See [Finding changes](docs/SYNC.md#finding-changes).
 
@@ -171,7 +171,7 @@ claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonD
 
 ## Sync
 
-Once you are logged in, choose a local folder and a Proton Drive folder to keep in sync, as yourself (not with sudo):
+Once you are logged in, choose a local folder and a Proton Drive folder to keep synchronized, as yourself (not with sudo):
 
 ```bash
 protondrive sync add ~/Proton /Backup/Laptop   # local folder first, then the Proton Drive folder; creates either if missing
@@ -185,7 +185,7 @@ On Windows the local folder uses backslashes, and the Proton Drive folder still 
 
 ### Running it in the background
 
-To keep your folders in sync without a terminal open, `protondrive service enable` runs it in the background under
+To keep your folders synchronized without a terminal open, `protondrive service enable` runs it in the background under
 your own user, with no administrator rights:
 
 - **Linux:** a systemd user service. It keeps going after you log out and starts again at boot.
@@ -195,14 +195,14 @@ your own user, with no administrator rights:
 
 There are two modes. Enabling one turns the other off.
 
-**Watch mode, the best choice for most users.** It syncs continuously: local changes within seconds, changes in
+**Watch mode, the best choice for most users.** It synchronizes continuously: local changes within seconds, changes in
 Proton Drive within about 30 seconds.
 
 ```bash
 protondrive service enable
 ```
 
-**Timer mode.** One sync pass every 15 minutes, and nothing running in between. Use it when a short delay doesn't
+**Timer mode.** One synchronization pass every 15 minutes, and nothing running in between. Use it when a short delay doesn't
 matter and you'd rather not have a program running all the time.
 
 ```bash
@@ -232,7 +232,7 @@ Cmd+Shift+G and enter the program's real path, which `service enable` shows when
 `realpath "$(which protondrive)"`), then run `protondrive service enable` again. A folder elsewhere in your home
 folder needs nothing.
 
-To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
+To synchronize continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
 
 Good to know:
 
@@ -247,7 +247,7 @@ Good to know:
 
 ### How sync works
 
-[SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
+[SYNC.md](docs/SYNC.md) explains how synchronization decides what to do, what it never does (nothing is deleted permanently, and conflicts
 keep both versions), the safety checks against accidents, and what is not synced.
 
 ## AI assistants (MCP)
@@ -340,7 +340,7 @@ projects.
 | --- | --- | --- |
 | `login [--browser]`, `logout` | | Sign in, on Proton's page with `--browser` or in the terminal; or end the session |
 | `whoami` | `status` | Show the signed-in account |
-| `session status\|encrypt\|decrypt` | | Show how the saved login is stored, or encrypt it (`systemd-creds` on Linux, DPAPI on Windows) |
+| `session status\|encrypt\|decrypt` | | Show how the saved login is stored, or encrypt it (`systemd-creds` on Linux, DPAPI on Windows, the keychain on macOS) |
 | `ls [path]` | `list` | List a folder in My files |
 | `info <path>...` | `stat` | Show everything Proton Drive knows about a file or folder |
 | `download <path> <local-folder>` | `get` | Download a file or folder |
@@ -363,7 +363,7 @@ and each command's rules (what is checked first, exit codes) are in [COMMANDS.md
 Each user's logins, settings and synced folders are kept: there is nothing to set up again.
 
 **On Linux**, install the new version the way you installed the old one. Background sync restarts on the new
-version by itself once no sync pass is running.
+version by itself once no synchronization pass is running.
 
 ```bash
 sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb     # Debian, Ubuntu, Linux Mint
@@ -465,12 +465,17 @@ sudo make uninstall
 ```
 
 Users' logins, settings and sync state in their home folders are left in place, and synced files are never touched.
+On macOS the session key also stays in your login keychain; to remove it:
+
+```bash
+security delete-generic-password -s io.github.nsky.protondrive -a session-key
+```
 
 ## Where data is stored
 
 | What | Linux | Windows | macOS |
 | --- | --- | --- | --- |
-| Saved login (session) | `~/.config/protondrive/session.cred` (encrypted) or `session.json` | `%LOCALAPPDATA%\protondrive\session.cred` (encrypted) | `~/Library/Application Support/protondrive/session.json` |
+| Saved login (session) | `~/.config/protondrive/session.cred` (encrypted) or `session.json` | `%LOCALAPPDATA%\protondrive\session.cred` (encrypted) | `~/Library/Application Support/protondrive/session.cred` (encrypted) |
 | Synced folder pairs | `~/.config/protondrive/sync.json` | `%LOCALAPPDATA%\protondrive\sync.json` | `~/Library/Application Support/protondrive/sync.json` |
 | Sync state databases and locks | `~/.local/state/protondrive/sync/` | `%LOCALAPPDATA%\protondrive\state\sync\` | `~/Library/Application Support/protondrive/state/sync/` |
 | Background sync log | the user journal | `%LOCALAPPDATA%\protondrive\state\logs\` | `~/Library/Application Support/protondrive/state/logs/` |
@@ -484,8 +489,13 @@ above out of backups and dotfile repositories, and if the file is ever copied or
 (which ends the session on the server) and log in again.
 
 **On Windows** the saved login is encrypted with DPAPI by default, bound to your Windows user: a copy is useless to
-another user or on another computer. **On macOS** it is a plain file readable only by you; there is no encryption
-yet. `protondrive session status` shows how yours is stored.
+another user or on another computer. 
+
+**On macOS** it is encrypted by default with a random key kept in your login
+keychain (as "protondrive-session-key"), which macOS unlocks when you log in: a copy of the file is useless without
+your keychain. Over SSH, with no one logged in to the Mac, the keychain is usually locked: log in to the Mac first,
+or run `security unlock-keychain`. A login saved as a plain file by an older version stays plain until you run
+`protondrive session encrypt`. `protondrive session status` shows how yours is stored.
 
 **On Linux**, with systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
 default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
@@ -497,7 +507,7 @@ so with encryption on every command starts that much later (the watch service on
 again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, after a warning and a
 y/N question (`--yes` skips them), and `protondrive session status` shows which it is.
 
-Encryption, on Linux and on Windows, protects copies of the file, not your running account: programs running as you
+Encryption, on every platform, protects copies of the file, not your running account: programs running as you
 can still decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled
 system), the session cannot be decrypted any more: `protondrive logout` still removes it, then log in again.
 

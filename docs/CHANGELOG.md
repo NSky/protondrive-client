@@ -17,6 +17,11 @@ All notable changes to protondrive-client are listed here, newest first. The for
 
 ### Changed
 
+- **The saved login is encrypted on macOS by default.** A new login on macOS is saved as `session.cred`, encrypted
+  with AES-256-GCM under a random key kept in your login keychain, so a copy of the file is useless without your
+  keychain. A login saved as a plain file before stays plain until you run `protondrive session encrypt`; `session
+  status` shows which it is. Over SSH, with no one logged in to the Mac, the keychain is usually locked: log in to
+  the Mac first, or run `security unlock-keychain`.
 - **Background sync picks up added and removed folders by itself.** `sync --watch`, and so background sync in watch
   mode, now checks the synced folders every 5 seconds: a folder added with `sync add` starts syncing at once, and one
   removed with `sync remove` stops, with no need to restart it or run `service enable` again. Background sync that
