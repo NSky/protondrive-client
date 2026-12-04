@@ -21,13 +21,16 @@ folders and built-in MCP server for AI assistants.
 - [Features](#features)
 - [Install](#install)
   - [Install details](#install-details)
-  - [Uninstall](#uninstall)
 - [Sync](#sync)
   - [Running it in the background](#running-it-in-the-background)
   - [How sync works](#how-sync-works)
+- [AI assistants (MCP)](#ai-assistants-mcp)
+  - [Add it to your AI tool](#add-it-to-your-ai-tool)
+  - [Safeguards](#safeguards)
 - [Building from source](#building-from-source)
 - [Commands](#commands)
-- [AI assistants (MCP)](#ai-assistants-mcp)
+- [Update](#update)
+- [Uninstall](#uninstall)
 - [Where data is stored](#where-data-is-stored)
 - [Application identification](#application-identification)
 - [Disclaimer](#disclaimer)
@@ -70,31 +73,48 @@ downloads. Each is one self-contained program for x64 or arm64; nothing else is 
 ### On Linux
 
 A package is recommended: it includes the systemd units for [background sync](#running-it-in-the-background).
-Download the `.deb` or `.rpm` from the releases page, then:
+Pick the one for your distribution.
+
+**Debian, Ubuntu, Linux Mint:** download the `.deb` from the releases page (`_arm64.deb` for arm64), then
 
 ```bash
-sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb     # Debian, Ubuntu, Linux Mint (arm64: _arm64.deb)
-sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install)
-yay -S nsky-protondrive-client-bin                               # Arch Linux, from the AUR
+sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb
 ```
 
-On other distributions, use the release archive:
+**Fedora, RHEL, openSUSE:** download the `.rpm` (`.aarch64.rpm` for arm64), then
 
 ```bash
-tar -xzf protondrive-0.4.2-linux-x64.tar.gz                      # or -linux-arm64
-sudo protondrive-0.4.2-linux-x64/install.sh                      # into /usr/local; --prefix /usr also works
+sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm     # openSUSE: sudo zypper install ./...
 ```
 
-### On Linux, Windows and macOS
+**Arch Linux:** from the AUR
 
-With npm (needs [Node.js](https://nodejs.org) 18 or newer, only to start the program):
+```bash
+yay -S nsky-protondrive-client-bin
+```
+
+**Other distributions:** the release archive
+
+```bash
+tar -xzf protondrive-0.4.2-linux-x64.tar.gz     # or -linux-arm64
+sudo protondrive-0.4.2-linux-x64/install.sh     # into /usr/local; --prefix /usr also works
+```
+
+### On Windows and macOS (Linux too, but not recommended)
+
+#### With npm:
+
+Needs [Node.js](https://nodejs.org) 18 or newer, only to start the program. Not recommended on Linux:
+it brings no systemd units, so background sync does not work there; use a package above.
 
 ```bash
 npm install -g @nskylabs/protondrive-cli     # update: npm update -g @nskylabs/protondrive-cli
 ```
 
-Or from the release archive: unpack it anywhere and add the unpacked folder to your `PATH`. On Windows, in
-PowerShell:
+#### Or from the release archive if you don't want Node.js and npm:
+
+Download the archive for your platform from the [releases page](https://github.com/NSky/protondrive-client/releases),
+unpack it anywhere and add the unpacked folder to your `PATH`. On Windows, in PowerShell:
 
 ```powershell
 Expand-Archive protondrive-0.4.2-win-x64.zip $env:LOCALAPPDATA\Programs    # or -win-arm64.zip
@@ -112,56 +132,17 @@ Then [log in and add a folder](#sync), or [connect your AI assistant](#ai-assist
 
 ### Install details
 
-**npm** installs the same program as the archives, for your platform only (about 40 MB).
-`npx -y @nskylabs/protondrive-cli <command>` runs it without installing. npm gets releases only; pre-releases are on
-the releases page. On Windows and macOS `protondrive service enable` works from npm; on Linux it needs the systemd
+On Windows and macOS `protondrive service enable` works from npm; on Linux it needs the systemd
 units from a package or `install.sh`. A Linux package and `sudo npm install -g` both put the command in
 `/usr/bin/protondrive` when npm installs into `/usr` (Arch, Fedora), so they clash: to have both, install npm
 packages in your home folder, without sudo (`npm config set prefix ~/.local`).
 
 **Windows and macOS archives** are not signed by a publisher. Windows SmartScreen warns on first run ("More info",
 then "Run anyway"), and macOS refuses a downloaded copy until its quarantine flag is cleared, as above. The npm
-install needs neither step. On Windows the saved login is encrypted with DPAPI by default.
+install needs neither step.
 
-**On Linux**, protondrive-client is installed system-wide, so every user on the machine can use it. Each user then signs in
+**On Linux**, **protondrive-client** is installed system-wide, so every user on the machine can use it. Each user then signs in
 and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
-
-What goes where (with the default prefix `/usr/local`; the packages install into `/usr`):
-
-| What | Where |
-| --- | --- |
-| The program and its two native libraries | `/usr/local/lib/protondrive/` |
-| The `protondrive` command (symlink) | `/usr/local/bin/protondrive` |
-| systemd user units | `/usr/local/lib/systemd/user/` |
-| README, command and sync reference, license | `/usr/local/share/doc/protondrive/`, `/usr/local/share/licenses/protondrive/` |
-| Login message about sync problems | `/etc/profile.d/protondrive.sh` (`SYSCONFDIR`, `--sysconfdir`) |
-
-To update, install the new version the same way (the package, `sudo ./install.sh` or `sudo make install`); there
-is nothing to do for each user.
-
-### Uninstall
-
-First, each user who used it stops background sync and signs out, as themselves:
-
-```bash
-protondrive service disable     # if background sync was enabled
-protondrive logout              # ends the session on Proton's servers and deletes the saved login
-```
-
-Then remove the program the way it was installed:
-
-```bash
-sudo apt remove nsky-protondrive-client     # .deb package
-sudo dnf remove nsky-protondrive-client     # .rpm package (openSUSE: sudo zypper remove ...)
-yay -R nsky-protondrive-client-bin          # AUR (or: sudo pacman -R nsky-protondrive-client-bin)
-sudo ./install.sh --uninstall               # release archive, from its folder
-sudo make uninstall                         # from source
-npm uninstall -g @nskylabs/protondrive-cli  # npm
-```
-
-A Windows or macOS archive: delete its folder, and take it out of your `PATH`.
-
-Users' logins, settings and sync state in their home folders are left in place, and synced files are never touched.
 
 ## Sync
 
@@ -226,21 +207,6 @@ To stop it (either mode):
 protondrive service disable
 ```
 
-**On Windows** the same three commands work, with Task Scheduler instead of systemd. `service enable` creates a task
-of your own, `protondrive sync (<your user name>)`, which starts when you log on to Windows and runs while you are
-logged on; it needs no administrator rights. It runs through `conhost.exe --headless`, so no window opens, and writes
-its log to `%LOCALAPPDATA%\protondrive\state\logs\sync.log` (5 MB at most, plus the one before it, `sync.log.1`),
-whose last lines `service status` shows. Re-run `service enable` after updating protondrive, or after adding folders,
-to restart it on them. Run the task only from `service enable`: its command, `protondrive service run`, is not meant
-to be used by hand.
-
-**On macOS** the same three commands work, with launchd instead of systemd. `service enable` adds a launch agent of
-your own, `~/Library/LaunchAgents/io.github.nsky.protondrive.sync.plist`, which starts when you log in to your Mac and
-runs while you are logged in; it needs no administrator rights. macOS shows it under System Settings → General →
-Login Items, as `protondrive`. Its log is `~/Library/Application Support/protondrive/state/logs/sync.log`, whose last
-lines `service status` shows, and problems that need attention also appear as notifications. Re-run `service enable`
-after updating protondrive, or after adding folders, to restart it on them.
-
 macOS keeps background programs out of your Documents, Desktop and Downloads folders and iCloud Drive until you allow
 it: a synced folder there fails with "Operation not permitted". `service enable` and `service status` say so when it
 applies. Give protondrive Full Disk Access: System Settings → Privacy & Security → Full Disk Access, click +, press
@@ -263,6 +229,116 @@ Good to know:
 
 [SYNC.md](docs/SYNC.md) explains how sync decides what to do, what it never does (nothing is deleted permanently, and conflicts
 keep both versions), the safety checks against accidents, and what is not synced.
+
+## AI assistants (MCP)
+
+`protondrive mcp` lets AI assistants such as Claude Code, Claude Desktop or Cursor use your Proton Drive through the
+[Model Context Protocol](https://modelcontextprotocol.io). It uses your `protondrive login`, and runs safely alongside
+the sync service.
+
+**It runs on your computer.** The AI client starts it and talks to it over stdin and stdout; it **never listens on
+the network**, so nothing else on your computer, and no web page, can reach it. Your files are downloaded and
+decrypted here, by Proton's code, as with any other command.
+
+**File contents stay on your computer until the model reads one**, usually because you asked it to; your client can
+ask you before each tool call. A tool's answer goes to the AI client, and with a model in the cloud, to its provider.
+Listing a folder or showing an item's details sends names, sizes, dates and other details; only `read_text_file`
+sends a file's contents. `upload` and `download` copy files between Proton Drive and `--local-dir` without the
+model seeing what is in them. Only a model running on your computer keeps everything local.
+
+### Add it to your AI tool
+
+`--local-dir` is the only local folder the server may upload from or download into; leave it out and the server
+never touches local files. On Windows, use a Windows path such as `C:\\Users\\you\\ProtonDrive-AI` in the JSON
+configs (backslashes doubled).
+
+**Claude Code**, for all your projects:
+
+```bash
+claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+**Claude Desktop**: Settings → Developer → Edit Config opens `claude_desktop_config.json`. Add the server, then restart
+Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "Proton Drive": {
+      "command": "protondrive",
+      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+If the file already has an `mcpServers` section, add only the `"Proton Drive"` entry to it.
+
+No Developer section in Settings? Turn on Developer Mode: open the app menu (☰ in the top-left on Windows and Linux,
+the menu bar on macOS), then Help → Troubleshooting → Enable Developer Mode. Instead of restarting, you can then choose
+Developer → Reload MCP Configuration after each edit.
+
+<sub>Windows only: if Claude Desktop was installed as an MSIX package, the app reads its config from a virtualized
+location, while Edit Config opens the real <code>%APPDATA%\Claude\claude_desktop_config.json</code>, and the two
+files never sync.</sub>
+
+**Codex**
+
+```bash
+codex mcp add protondrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.protondrive]
+command = "protondrive"
+args = ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+```
+
+**VS Code / GitHub Copilot**: `.vscode/mcp.json` in a workspace, or *MCP: Open User Configuration* for all of them:
+
+```json
+{
+  "servers": {
+    "protondrive": {
+      "type": "stdio",
+      "command": "protondrive",
+      "args": ["mcp", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+**Cursor, Windsurf and others**: `.cursor/mcp.json`, `~/.codeium/windsurf/mcp_config.json` or your client's MCP
+settings:
+
+```json
+{
+  "mcpServers": {
+    "Proton Drive": {
+      "command": "protondrive",
+      "args": ["mcp", "--root", "/Shared with AI", "--local-dir", "/home/you/ProtonDrive-AI"]
+    }
+  }
+}
+```
+
+Then restart or reload the client and ask: *"What's in my Proton Drive?"*
+
+### Safeguards
+
+Each of these only takes power away:
+
+- **`--no-content`**: the model can never read a file's contents; `read_text_file` is not offered at all.
+- **`--root <path>`**: the model sees only that folder of your Proton Drive, and cannot leave it.
+- **`--read-only`**: no tool that changes Proton Drive is offered.
+- **`--local-dir <folder>`**: the only local folder it may upload from or download into. Without it, no local files
+  at all.
+- **Always**: nothing is overwritten, and nothing can be deleted permanently. There is no tool for it; `trash` moves
+  items to the Proton Drive trash, and is marked destructive so your client can ask you first.
+
+[MCP.md](docs/MCP.md) lists every tool and option, what reaches the model, and how to set up and check each client.
 
 ## Building from source
 
@@ -301,52 +377,94 @@ projects.
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same. Every option, the progress display
 and each command's rules (what is checked first, exit codes) are in [COMMANDS.md](docs/COMMANDS.md).
 
-## AI assistants (MCP)
+## Update
 
-`protondrive mcp` lets AI assistants such as Claude Code, Claude Desktop or Cursor use your Proton Drive through the
-[Model Context Protocol](https://modelcontextprotocol.io). It uses your `protondrive login`, and runs safely alongside
-the sync service.
+Each user's logins, settings and synced folders are kept: there is nothing to set up again.
 
-**It runs on your computer.** The AI client starts it and talks to it over stdin and stdout; it **never listens on
-the network**, so nothing else on your computer, and no web page, can reach it. Your files are downloaded and
-decrypted here, by Proton's code, as with any other command.
-
-**File contents stay on your computer until the model reads one**, usually because you asked it to; your client can
-ask you before each tool call. A tool's answer goes to the AI client, and with a model in the cloud, to its provider.
-Listing a folder or showing an item's details sends names, sizes, dates and other details; only `read_text_file`
-sends a file's contents. `upload` and `download` copy files between Proton Drive and `--local-dir` without the
-model seeing what is in them. Only a model running on your computer keeps everything local.
-
-Claude Code, for all your projects:
+**On Linux**, install the new version the way you installed the old one. Background sync restarts on the new
+version by itself once no sync pass is running.
 
 ```bash
-claude mcp add --scope user ProtonDrive -- protondrive mcp --local-dir ~/ProtonDrive-AI
+sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb     # Debian, Ubuntu, Linux Mint
 ```
 
-Claude Desktop, Cursor and most other clients (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
-
-```json
-{
-  "mcpServers": {
-    "Proton Drive": {
-      "command": "protondrive",
-      "args": ["mcp", "--root", "/Shared with AI", "--local-dir", "/home/you/ProtonDrive-AI"]
-    }
-  }
-}
+```bash
+sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install ./...)
 ```
 
-Safeguards, each of which only takes power away:
+```bash
+yay -S nsky-protondrive-client-bin                               # Arch Linux, or yay -Syu with everything else
+```
 
-- **`--no-content`**: the model can never read a file's contents; `read_text_file` is not offered at all.
-- **`--root <path>`**: the model sees only that folder of your Proton Drive, and cannot leave it.
-- **`--read-only`**: no tool that changes Proton Drive is offered.
-- **`--local-dir <folder>`**: the only local folder it may upload from or download into. Without it, no local files
-  at all.
-- **Always**: nothing is overwritten, and nothing can be deleted permanently. There is no tool for it; `trash` moves
-  items to the Proton Drive trash, and is marked destructive so your client can ask you first.
+```bash
+sudo protondrive-0.4.2-linux-x64/install.sh                      # release archive, from the new unpacked folder
+```
 
-[MCP.md](docs/MCP.md) lists every tool and option, what reaches the model, and how to set up and check each client.
+**On Windows**, stop background sync first: Windows does not let a running program be replaced.
+
+```powershell
+protondrive service disable                   # if background sync is on
+npm update -g @nskylabs/protondrive-cli       # npm; for an archive, unpack the new one over the old folder
+protondrive service enable                    # turn background sync on again
+```
+
+**On macOS**, update, then restart background sync on the new version:
+
+```bash
+npm update -g @nskylabs/protondrive-cli       # npm; for an archive, unpack the new one and clear its quarantine flag
+protondrive service enable                    # if background sync is on
+```
+
+## Uninstall
+
+First, each user who used it stops background sync and signs out, as themselves:
+
+```bash
+protondrive service disable     # if background sync was enabled
+protondrive logout              # ends the session on Proton's servers and deletes the saved login
+```
+
+Then remove the program the way it was installed, with one of these:
+
+**Debian, Ubuntu, Linux Mint** (`.deb` package)
+
+```bash
+sudo apt remove nsky-protondrive-client
+```
+
+**Fedora, RHEL, openSUSE** (`.rpm` package)
+
+```bash
+sudo dnf remove nsky-protondrive-client       # openSUSE: sudo zypper remove nsky-protondrive-client
+```
+
+**Arch Linux** (AUR)
+
+```bash
+yay -R nsky-protondrive-client-bin            # or: sudo pacman -R nsky-protondrive-client-bin
+```
+
+**Linux release archive**, from its unpacked folder
+
+```bash
+sudo ./install.sh --uninstall
+```
+
+**npm**, on any platform
+
+```bash
+npm uninstall -g @nskylabs/protondrive-cli
+```
+
+**Windows or macOS release archive**: delete the folder you unpacked, and take it out of your `PATH`.
+
+**Built from source**, from the source folder
+
+```bash
+sudo make uninstall
+```
+
+Users' logins, settings and sync state in their home folders are left in place, and synced files are never touched.
 
 ## Where data is stored
 
