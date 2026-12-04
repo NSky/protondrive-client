@@ -73,16 +73,16 @@ A package is recommended: it includes the systemd units for [background sync](#r
 Download the `.deb` or `.rpm` from the releases page, then:
 
 ```bash
-sudo apt install ./nsky-protondrive-client_0.4.1-1_amd64.deb     # Debian, Ubuntu, Linux Mint (arm64: _arm64.deb)
-sudo dnf install ./nsky-protondrive-client-0.4.1-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install)
+sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb     # Debian, Ubuntu, Linux Mint (arm64: _arm64.deb)
+sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install)
 yay -S nsky-protondrive-client-bin                               # Arch Linux, from the AUR
 ```
 
 On other distributions, use the release archive:
 
 ```bash
-tar -xzf protondrive-0.4.1-linux-x64.tar.gz                      # or -linux-arm64
-sudo protondrive-0.4.1-linux-x64/install.sh                      # into /usr/local; --prefix /usr also works
+tar -xzf protondrive-0.4.2-linux-x64.tar.gz                      # or -linux-arm64
+sudo protondrive-0.4.2-linux-x64/install.sh                      # into /usr/local; --prefix /usr also works
 ```
 
 ### On Linux, Windows and macOS
@@ -97,14 +97,14 @@ Or from the release archive: unpack it anywhere and add the unpacked folder to y
 PowerShell:
 
 ```powershell
-Expand-Archive protondrive-0.4.1-win-x64.zip $env:LOCALAPPDATA\Programs    # or -win-arm64.zip
+Expand-Archive protondrive-0.4.2-win-x64.zip $env:LOCALAPPDATA\Programs    # or -win-arm64.zip
 ```
 
 On macOS (`-osx-arm64` for Apple Silicon, `-osx-x64` for Intel):
 
 ```bash
-tar -xzf protondrive-0.4.1-osx-arm64.tar.gz
-xattr -dr com.apple.quarantine protondrive-0.4.1-osx-arm64     # macOS blocks unsigned downloads until this
+tar -xzf protondrive-0.4.2-osx-arm64.tar.gz
+xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64     # macOS blocks unsigned downloads until this
 ```
 
 Then [log in and add a folder](#sync), or [connect your AI assistant](#ai-assistants-mcp). To build it yourself, see
