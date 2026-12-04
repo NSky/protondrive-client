@@ -50,7 +50,7 @@ folders and built-in MCP server for AI assistants.
 
 ## Features
 
-**protondrive-client** brings two-way synchronization and AI assistants to the Linux terminal.
+**protondrive-client** brings two-way synchronization and AI assistants to the terminal on Linux, Windows and macOS.
 
 | | Official Proton Drive CLI | **protondrive-client** |
 | --- | :---: | :---: |
@@ -60,72 +60,70 @@ folders and built-in MCP server for AI assistants.
 | **AI assistants** (MCP server) | ❌ | ✅ |
 | **Linux packages** (`.deb`, `.rpm`, AUR) | ❌ | ✅ |
 | **Saved login encrypted** | ✅ | ✅ |
-| **Windows and macOS** | ✅ | Files and MCP, no background sync |
 | **Made and supported by Proton** | ✅ | ❌ |
 
 ## Install
 
-**On Debian, Ubuntu, Linux Mint and other .deb distributions**, download
-`nsky-protondrive-client_<version>-1_amd64.deb` (or `_arm64.deb`) from the
-[releases page](https://github.com/NSky/protondrive-client/releases) and open it with your software installer, or:
+Releases: [releases page](https://github.com/NSky/protondrive-client/releases), with `SHA256SUMS` to check the
+downloads. Each is one self-contained program for x64 or arm64; nothing else is needed.
+
+### On Linux
+
+A package is recommended: it includes the systemd units for [background sync](#running-it-in-the-background).
+Download the `.deb` or `.rpm` from the releases page, then:
 
 ```bash
-sudo apt install ./nsky-protondrive-client_0.2.12-1_amd64.deb
+sudo apt install ./nsky-protondrive-client_0.4.1-1_amd64.deb     # Debian, Ubuntu, Linux Mint (arm64: _arm64.deb)
+sudo dnf install ./nsky-protondrive-client-0.4.1-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install)
+yay -S nsky-protondrive-client-bin                               # Arch Linux, from the AUR
 ```
 
-**On Fedora, openSUSE, RHEL and other .rpm distributions**, download
-`nsky-protondrive-client-<version>-1.x86_64.rpm` (or `.aarch64.rpm`) and open it, or:
+On other distributions, use the release archive:
 
 ```bash
-sudo dnf install ./nsky-protondrive-client-0.2.12-1.x86_64.rpm     # openSUSE: sudo zypper install ./...
+tar -xzf protondrive-0.4.1-linux-x64.tar.gz                      # or -linux-arm64
+sudo protondrive-0.4.1-linux-x64/install.sh                      # into /usr/local; --prefix /usr also works
 ```
 
-**On Arch Linux**, from the AUR: `yay -S nsky-protondrive-client-bin` (or any AUR helper, or `makepkg -si`).
+### On Linux, Windows and macOS
 
-**On other distributions, from a release** (download `protondrive-<version>-linux-x64.tar.gz` or
-`-linux-arm64.tar.gz` from the [releases page](https://github.com/NSky/protondrive-client/releases), and check it
-against `SHA256SUMS`):
+With npm (needs [Node.js](https://nodejs.org) 18 or newer, only to start the program):
 
 ```bash
-tar -xzf protondrive-0.2.0-linux-x64.tar.gz
-sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --prefix /usr is also possible
+npm install -g @nskylabs/protondrive-cli     # update: npm update -g @nskylabs/protondrive-cli
 ```
 
-**On Windows and macOS (preview)**, download `protondrive-<version>-win-x64.zip` (or `-win-arm64.zip`) or
-`protondrive-<version>-osx-arm64.tar.gz` (Apple Silicon; `-osx-x64.tar.gz` for Intel Macs), check it against
-`SHA256SUMS`, unpack it anywhere and add that folder to your `PATH`. The commands and the MCP server work, and the
-saved login is encrypted with DPAPI by default on Windows. On both, `protondrive service enable` syncs in the
-background while you are logged in (see [Running it in the background](#running-it-in-the-background)). The files are not signed by a
-publisher, so Windows SmartScreen warns on first run ("More info", then "Run anyway"), and macOS refuses a
-downloaded copy until you clear its quarantine flag:
+Or from the release archive: unpack it anywhere and add the unpacked folder to your `PATH`. On Windows, in
+PowerShell:
+
+```powershell
+Expand-Archive protondrive-0.4.1-win-x64.zip $env:LOCALAPPDATA\Programs    # or -win-arm64.zip
+```
+
+On macOS (`-osx-arm64` for Apple Silicon, `-osx-x64` for Intel):
 
 ```bash
-xattr -dr com.apple.quarantine protondrive-0.4.0-osx-arm64
+tar -xzf protondrive-0.4.1-osx-arm64.tar.gz
+xattr -dr com.apple.quarantine protondrive-0.4.1-osx-arm64     # macOS blocks unsigned downloads until this
 ```
 
-**With npm, on Linux, Windows or macOS** (needs Node.js 18 or newer, only to start the program):
-
-```bash
-npm install -g @nskylabs/protondrive-cli
-```
-
-This installs the same self-contained program as the archives, for your platform only (about 40 MB), without the
-systemd units: on Linux, `protondrive service enable` needs one of the Linux installs above (on Windows and macOS it
-works from npm too). It suits the commands and the MCP
-server, and it needs no quarantine or SmartScreen step on macOS or Windows. `npx -y @nskylabs/protondrive-cli <command>` runs it
-without installing. Update with `npm update -g @nskylabs/protondrive-cli`. npm gets releases only; pre-releases are on the
-[releases page](https://github.com/NSky/protondrive-client/releases).
-
-**From source** (needs the prerequisites in [BUILDING.md](docs/BUILDING.md)):
-
-```bash
-make                  # as your user
-sudo make install     # PREFIX=/usr/local by default; DESTDIR is supported for packaging
-```
+Then [log in and add a folder](#sync), or [connect your AI assistant](#ai-assistants-mcp). To build it yourself, see
+[Building from source](#building-from-source).
 
 ### Install details
 
-**protondrive-client** is installed system-wide, so every user on the machine can use it. Each user then signs in
+**npm** installs the same program as the archives, for your platform only (about 40 MB).
+`npx -y @nskylabs/protondrive-cli <command>` runs it without installing. npm gets releases only; pre-releases are on
+the releases page. On Windows and macOS `protondrive service enable` works from npm; on Linux it needs the systemd
+units from a package or `install.sh`. A Linux package and `sudo npm install -g` both put the command in
+`/usr/bin/protondrive` when npm installs into `/usr` (Arch, Fedora), so they clash: to have both, install npm
+packages in your home folder, without sudo (`npm config set prefix ~/.local`).
+
+**Windows and macOS archives** are not signed by a publisher. Windows SmartScreen warns on first run ("More info",
+then "Run anyway"), and macOS refuses a downloaded copy until its quarantine flag is cleared, as above. The npm
+install needs neither step. On Windows the saved login is encrypted with DPAPI by default.
+
+**On Linux**, protondrive-client is installed system-wide, so every user on the machine can use it. Each user then signs in
 and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
 
 What goes where (with the default prefix `/usr/local`; the packages install into `/usr`):
@@ -158,7 +156,10 @@ sudo dnf remove nsky-protondrive-client     # .rpm package (openSUSE: sudo zyppe
 yay -R nsky-protondrive-client-bin          # AUR (or: sudo pacman -R nsky-protondrive-client-bin)
 sudo ./install.sh --uninstall               # release archive, from its folder
 sudo make uninstall                         # from source
+npm uninstall -g @nskylabs/protondrive-cli  # npm
 ```
+
+A Windows or macOS archive: delete its folder, and take it out of your `PATH`.
 
 Users' logins, settings and sync state in their home folders are left in place, and synced files are never touched.
 
@@ -265,7 +266,16 @@ keep both versions), the safety checks against accidents, and what is not synced
 
 ## Building from source
 
-See [BUILDING.md](docs/BUILDING.md): prerequisites, the Proton packages, build and install, releases, and the projects.
+On Linux, with the prerequisites in [BUILDING.md](docs/BUILDING.md) (the .NET 10 SDK, and a GitHub token for the
+Proton packages):
+
+```bash
+make                  # as your user
+sudo make install     # PREFIX=/usr/local by default; DESTDIR is supported for packaging
+```
+
+[BUILDING.md](docs/BUILDING.md) has the rest: the Proton packages, Windows and macOS builds, releases, and the
+projects.
 
 ## Commands
 
