@@ -5,9 +5,9 @@ using System.Text;
 namespace NSkyLabs.ProtonDrive.Cli.Notifications;
 
 /// <summary>
-/// Shows a desktop notification through the freedesktop notification service, when the user has a graphical
-/// session. Uses <c>notify-send</c> (libnotify) or else <c>gdbus</c> (GLib); on a headless system, or when neither
-/// is installed, it does nothing.
+/// Shows a desktop notification. On Linux through the freedesktop notification service, when the user has a graphical
+/// session: <c>notify-send</c> (libnotify) or else <c>gdbus</c> (GLib); on a headless system, or when neither is
+/// installed, it does nothing. On macOS through <c>osascript</c> (AppleScript's <c>display notification</c>).
 /// </summary>
 internal static class DesktopNotifier
 {
@@ -15,6 +15,12 @@ internal static class DesktopNotifier
 
     public static void Show(string title, string body, bool urgent)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            TryRun("/usr/bin/osascript", ["-e", AppleScript(title, body, urgent)]);
+            return;
+        }
+
         if (!OperatingSystem.IsLinux() || !HasSessionBus())
         {
             return;
@@ -45,6 +51,29 @@ internal static class DesktopNotifier
 
         var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
         return !string.IsNullOrEmpty(runtime) && File.Exists(Path.Combine(runtime, "bus"));
+    }
+
+    /// <summary>The AppleScript that shows the notification; an urgent one also plays a sound.</summary>
+    internal static string AppleScript(string title, string body, bool urgent) =>
+        $"display notification {AppleScriptString(body)} with title {AppleScriptString(title)}" +
+        (urgent ? " sound name \"Basso\"" : string.Empty);
+
+    /// <summary>Quotes a string as an AppleScript string literal.</summary>
+    internal static string AppleScriptString(string value)
+    {
+        var text = new StringBuilder("\"");
+        foreach (var c in value)
+        {
+            text.Append(c switch
+            {
+                '\\' => @"\\",
+                '"' => "\\\"",
+                '\r' or '\n' => " ",
+                _ => c.ToString(),
+            });
+        }
+
+        return text.Append('"').ToString();
     }
 
     /// <summary>Quotes a string in GVariant text format.</summary>

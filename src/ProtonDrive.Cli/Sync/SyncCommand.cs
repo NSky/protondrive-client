@@ -300,7 +300,7 @@ internal static class SyncCommand
             Console.Error.WriteLine($"  {ConsoleSyncObserver.Describe(pair)}");
         }
 
-        // A new version installed while watching: under systemd or 'service run' (Windows), restart on it once no
+        // A new version installed while watching: under systemd or 'service run' (Windows, macOS), restart on it once no
         // pass is running; in a terminal, say so once and keep going.
         var updates = UpdateWatcher.Create();
         var underSystemd = Environment.GetEnvironmentVariable("INVOCATION_ID") is { Length: > 0 };

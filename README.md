@@ -32,7 +32,7 @@ folders and built-in MCP server for AI assistants.
 - [Application identification](#application-identification)
 - [Disclaimer](#disclaimer)
 
-## What it is, and what it isn't
+## What it is, and what it is not
 
 - **Not an rclone wrapper, and not a reverse-engineered client.** It does not re-implement Proton's API or
   encryption.
@@ -52,7 +52,7 @@ folders and built-in MCP server for AI assistants.
 
 **protondrive-client** brings two-way synchronization and AI assistants to the Linux terminal.
 
-| | Proton Drive CLI (official) | **protondrive-client** |
+| | Official Proton Drive CLI | **protondrive-client** |
 | --- | :---: | :---: |
 | **Basic file operations in the cloud** | ✅ | ✅ |
 | **Two-way folder sync** | ❌ | ✅ |
@@ -94,9 +94,8 @@ sudo protondrive-0.2.0-linux-x64/install.sh            # into /usr/local; --pref
 **On Windows and macOS (preview)**, download `protondrive-<version>-win-x64.zip` (or `-win-arm64.zip`) or
 `protondrive-<version>-osx-arm64.tar.gz` (Apple Silicon; `-osx-x64.tar.gz` for Intel Macs), check it against
 `SHA256SUMS`, unpack it anywhere and add that folder to your `PATH`. The commands and the MCP server work, and the
-saved login is encrypted with DPAPI by default on Windows. On Windows, `protondrive service enable` syncs in the
-background while you are logged on (see [Running it in the background](#running-it-in-the-background)); macOS has no
-background sync yet, and neither has desktop notifications. The files are not signed by a
+saved login is encrypted with DPAPI by default on Windows. On both, `protondrive service enable` syncs in the
+background while you are logged in (see [Running it in the background](#running-it-in-the-background)). The files are not signed by a
 publisher, so Windows SmartScreen warns on first run ("More info", then "Run anyway"), and macOS refuses a
 downloaded copy until you clear its quarantine flag:
 
@@ -111,8 +110,8 @@ npm install -g @nskylabs/protondrive-cli
 ```
 
 This installs the same self-contained program as the archives, for your platform only (about 40 MB), without the
-systemd units: on Linux, `protondrive service enable` needs one of the Linux installs above (on Windows it works from
-npm too). It suits the commands and the MCP
+systemd units: on Linux, `protondrive service enable` needs one of the Linux installs above (on Windows and macOS it
+works from npm too). It suits the commands and the MCP
 server, and it needs no quarantine or SmartScreen step on macOS or Windows. `npx -y @nskylabs/protondrive-cli <command>` runs it
 without installing. Update with `npm update -g @nskylabs/protondrive-cli`. npm gets releases only; pre-releases are on the
 [releases page](https://github.com/NSky/protondrive-client/releases).
@@ -195,8 +194,8 @@ in on Proton's own page instead, as with Proton's apps, and no password passes t
 
 ### Running it in the background
 
-To keep your folders in sync without a terminal open, run it as your own systemd user service. It keeps going after
-you log out and starts again at boot. There are two modes: pick one, you
+To keep your folders in sync without a terminal open, run it as your own systemd user service (on Windows a scheduled
+task, on macOS a launch agent: see below). On Linux it keeps going after you log out and starts again at boot. There are two modes: pick one, you
 don't need both. Enabling one turns the other off.
 
 **Watch mode, the best choice for most users.** It syncs continuously: local changes within seconds, changes in
@@ -234,6 +233,19 @@ whose last lines `service status` shows. Re-run `service enable` after updating 
 to restart it on them. Run the task only from `service enable`: its command, `protondrive service run`, is not meant
 to be used by hand.
 
+**On macOS** the same three commands work, with launchd instead of systemd. `service enable` adds a launch agent of
+your own, `~/Library/LaunchAgents/io.github.nsky.protondrive.sync.plist`, which starts when you log in to your Mac and
+runs while you are logged in; it needs no administrator rights. macOS shows it under System Settings → General →
+Login Items, as `protondrive`. Its log is `~/Library/Application Support/protondrive/state/logs/sync.log`, whose last
+lines `service status` shows, and problems that need attention also appear as notifications. Re-run `service enable`
+after updating protondrive, or after adding folders, to restart it on them.
+
+macOS keeps background programs out of your Documents, Desktop and Downloads folders and iCloud Drive until you allow
+it: a synced folder there fails with "Operation not permitted". `service enable` and `service status` say so when it
+applies. Give protondrive Full Disk Access: System Settings → Privacy & Security → Full Disk Access, click +, press
+Cmd+Shift+G and enter the path `which protondrive` prints (for npm, the platform package's program it points to), then
+run `protondrive service enable` again. A folder elsewhere in your home folder needs nothing.
+
 To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl+C stops it).
 
 Good to know:
@@ -242,8 +254,8 @@ Good to know:
   enables *linger* for you (`loginctl enable-linger`), which lets the service run while you are logged out. If the
   system does not allow that, it prints the command an administrator can run (`sudo loginctl enable-linger <user>`).
 - A sync started by hand while the service runs is safe: two passes on the same folder never overlap.
-- If your Proton session ends, the watch service stops and stays stopped, on Windows too (it does not retry every
-  minute, and at the next logon it stops again at once). Run `protondrive login`, then `protondrive service enable`
+- If your Proton session ends, the watch service stops and stays stopped, on Windows and macOS too (it does not retry
+  every minute, and at the next login it stops again at once). Run `protondrive login`, then `protondrive service enable`
   again.
 
 ### How sync works
@@ -272,7 +284,7 @@ See [BUILDING.md](docs/BUILDING.md): prerequisites, the Proton packages, build a
 | `delete [-r] [--permanent] <path>...` | `rm` | Move to the Proton Drive trash, or delete permanently |
 | `sync add\|remove\|list\|status` | | Choose which folders to sync (see [Sync](#sync)) |
 | `sync [--watch]` | | Sync once, or continuously |
-| `service enable\|disable\|status` | | Sync in the background: a systemd user service on Linux, a scheduled task on Windows |
+| `service enable\|disable\|status` | | Sync in the background: a systemd user service on Linux, a scheduled task on Windows, a launch agent on macOS |
 | `mcp` | | Let an AI assistant use Proton Drive (see [AI assistants MCP](#ai-assistants-mcp)) |
 | `version`, `help` | | Show the version, or the help |
 

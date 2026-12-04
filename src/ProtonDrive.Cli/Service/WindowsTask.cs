@@ -92,28 +92,7 @@ internal static class WindowsTask
             : DescribeMode(query.Output);
 
         Console.WriteLine($"Background sync: {mode}");
-        Console.WriteLine($"Running now: {(BackgroundRunner.IsRunning(pairs.Options) ? "yes" : "no")}");
-
-        var attention = new SyncAttention(pairs.Options);
-        var problems = pairs.Load().Select(attention.GetSummary).OfType<string>().ToList();
-        Console.WriteLine(problems.Count == 0 ? "Synced folders: no problems" : "Synced folders that need attention:");
-        foreach (var problem in problems)
-        {
-            Console.WriteLine(problem);
-        }
-
-        var log = BackgroundRunner.LogPath(pairs.Options);
-        var recent = BackgroundLog.Tail(log, 15);
-        if (recent.Count > 0)
-        {
-            Console.WriteLine();
-            Console.WriteLine($"Recent log ({log}):");
-            foreach (var line in recent)
-            {
-                Console.WriteLine(line);
-            }
-        }
-
+        BackgroundRunner.PrintRunState(pairs);
         return 0;
     }
 

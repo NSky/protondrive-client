@@ -3,6 +3,18 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - Unreleased
+
+### Added
+
+- **Background sync on macOS.** `protondrive service enable [--timer]`, `disable` and `status` now work on macOS
+  with launchd: a launch agent of your own (`~/Library/LaunchAgents/io.github.nsky.protondrive.sync.plist`) starts
+  at login and syncs continuously (or every 15 minutes with `--timer`) while you are logged in, with no
+  administrator rights. It restarts the sync the same way as on Linux and Windows, and stops for good when the
+  Proton session has ended. Its log is `~/Library/Application Support/protondrive/state/logs/sync.log`. Problems that
+  need attention show as macOS notifications. A synced folder in Documents, Desktop, Downloads or iCloud Drive needs
+  Full Disk Access for protondrive, which `service enable` and `service status` point out.
+
 ## [0.4.1] - 2026-12-02
 
 ### Added
