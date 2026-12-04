@@ -236,9 +236,6 @@ To sync continuously in a terminal instead, run `protondrive sync --watch` (Ctrl
 
 Good to know:
 
-- **Added or removed a folder?** Watch mode reads the list of synced folders when it starts. After `sync add` or
-  `sync remove`, run `protondrive service enable` again to restart it on the new list. Timer mode picks it up at its
-  next run.
 - Each user runs their own background sync under their own account, independently of other users.
 - On Linux, `service enable` also enables *linger* for you (`loginctl enable-linger`), which lets the service run
   while you are logged out. If the system does not allow that, it prints the command an administrator can run

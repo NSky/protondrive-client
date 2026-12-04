@@ -97,7 +97,7 @@ internal static class ServiceCommand
 
         if (pairs.Load().Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; the service picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; the service picks it up within seconds.");
         }
 
         var unit = useTimer ? TimerUnit : WatchUnit;

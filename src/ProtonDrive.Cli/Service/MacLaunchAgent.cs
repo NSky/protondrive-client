@@ -60,7 +60,7 @@ internal static class MacLaunchAgent
         var folders = pairs.Load();
         if (folders.Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up within seconds.");
         }
 
         var logs = Path.GetDirectoryName(BackgroundRunner.LogPath(pairs.Options))!;

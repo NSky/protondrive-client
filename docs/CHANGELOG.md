@@ -15,6 +15,13 @@ All notable changes to protondrive-client are listed here, newest first. The for
   need attention show as macOS notifications. A synced folder in Documents, Desktop, Downloads or iCloud Drive needs
   Full Disk Access for protondrive, which `service enable` and `service status` point out.
 
+### Changed
+
+- **Background sync picks up added and removed folders by itself.** `sync --watch`, and so background sync in watch
+  mode, now checks the synced folders every 5 seconds: a folder added with `sync add` starts syncing at once, and one
+  removed with `sync remove` stops, with no need to restart it or run `service enable` again. Background sync that
+  starts with no folders yet waits for the first one instead of failing.
+
 ### Security
 
 - **System programs are started from their full path.** On Windows, `service enable`, `disable` and `status` ran

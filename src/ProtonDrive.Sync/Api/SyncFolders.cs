@@ -283,7 +283,7 @@ public sealed class SyncFolders
     /// <summary>
     /// Keeps folders in sync until <paramref name="cancellationToken"/> is cancelled: it reacts to local changes, checks
     /// Proton Drive for changes every 30 seconds and compares everything every 15 minutes. Passing no IDs watches every
-    /// synced folder. Failures that a retry may fix are reported through <paramref name="events"/> and retried; when
+    /// synced folder, including folders added while it runs; folders removed while it runs stop being watched. Failures that a retry may fix are reported through <paramref name="events"/> and retried; when
     /// the session has ended, the folders are marked as needing attention and <see cref="NotLoggedInException"/> is
     /// thrown.
     /// </summary>
@@ -301,7 +301,16 @@ public sealed class SyncFolders
         var attention = new SyncAttention(_store.Options);
         var observer = new EventsObserver(events);
         var engine = new SyncEngine(DriveBrowser.Create(session.Context).Client, observer, attention, _store);
-        var service = new SyncWatchService(engine, pairs, new SyncWatchOptions { TokenRefresh = session.Context.TokenRefresh }, observer);
+        var ids = pairs.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var folders = new SyncPairWatcher(
+            _store,
+            pairs,
+            idsOrLocalPaths is null or { Count: 0 } ? null : current => [.. current.Where(p => ids.Contains(p.Id))]);
+        var service = new SyncWatchService(
+            engine,
+            pairs,
+            new SyncWatchOptions { TokenRefresh = session.Context.TokenRefresh, Folders = folders },
+            observer);
 
         try
         {
@@ -309,7 +318,7 @@ public sealed class SyncFolders
         }
         catch (Exception ex) when (IsSessionEnded(ex))
         {
-            foreach (var pair in pairs)
+            foreach (var pair in folders.Current)
             {
                 attention.Raise(pair, SyncAttention.SessionEndedNotice);
             }

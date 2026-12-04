@@ -45,7 +45,7 @@ internal static class WindowsTask
 
         if (pairs.Load().Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up within seconds.");
         }
 
         // Stop a running instance first, so the new one starts on this version and with the current folders.

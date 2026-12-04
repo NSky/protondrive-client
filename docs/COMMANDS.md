@@ -19,8 +19,8 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `move <source>... <destination>` | Move files or folders into a folder, or move or rename one item |
 | `rename <remote-path> <new-name>` | Rename a file or folder, keeping it in its folder (also: `ren`) |
 | `delete <remote-path>... [-r] [--permanent] [-y]` | Move files or folders to the Proton Drive trash, or delete them permanently |
-| `sync add <local-folder> <drive-folder>` | Keep a folder on this computer and a folder in My files on Proton Drive in sync; either is created if missing. The Proton Drive folder always uses `/`: `sync add ~/Proton /Backup/Laptop` on Linux and macOS, `sync add C:\Users\you\Proton /Backup/Laptop` on Windows. Background sync in watch mode reads the folders when it starts: run `service enable` again to restart it on the new list (timer mode picks it up at its next run) |
-| `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed. Restart background sync in watch mode with `service enable` |
+| `sync add <local-folder> <drive-folder>` | Keep a folder on this computer and a folder in My files on Proton Drive in sync; either is created if missing. The Proton Drive folder always uses `/`: `sync add ~/Proton /Backup/Laptop` on Linux and macOS, `sync add C:\Users\you\Proton /Backup/Laptop` on Windows. A running `sync --watch` or background sync picks it up within seconds |
+| `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed. A running `sync --watch` or background sync stops watching it within seconds |
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |
 | `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [MCP.md](MCP.md)) |
