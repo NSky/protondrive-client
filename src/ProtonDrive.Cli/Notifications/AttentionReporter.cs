@@ -10,16 +10,18 @@ namespace NSkyLabs.ProtonDrive.Cli.Notifications;
 /// </summary>
 internal sealed class AttentionReporter
 {
-    private readonly IReadOnlyList<SyncPair> _pairs;
     private readonly bool _background = Console.IsErrorRedirected;
 
     public AttentionReporter(IReadOnlyList<SyncPair> pairs, ProtonDriveOptions options)
     {
-        _pairs = pairs;
+        Pairs = pairs;
         Attention = new SyncAttention(options, OnChanged, CliAttentionText.Default);
     }
 
     public SyncAttention Attention { get; }
+
+    /// <summary>The folders the status line covers; watch mode updates it when folders are added or removed.</summary>
+    public IReadOnlyList<SyncPair> Pairs { get; set; }
 
     /// <summary>Refreshes the systemd status line from the folders' current state.</summary>
     public void UpdateStatus()
@@ -29,14 +31,14 @@ internal sealed class AttentionReporter
             return;
         }
 
-        var problems = _pairs.Select(p => (Pair: p, Summary: Attention.GetSummary(p))).Where(x => x.Summary is not null).ToList();
+        var problems = Pairs.Select(p => (Pair: p, Summary: Attention.GetSummary(p))).Where(x => x.Summary is not null).ToList();
         var time = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
 
         SystemdStatus.Set(problems.Count switch
         {
-            0 => $"{_pairs.Count} folder(s) in sync, last checked {time}",
+            0 => $"{Pairs.Count} folder(s) in sync, last checked {time}",
             1 => $"Needs attention: {problems[0].Summary!.Trim()}",
-            _ => $"{problems.Count} of {_pairs.Count} folders need attention; run 'protondrive sync status'",
+            _ => $"{problems.Count} of {Pairs.Count} folders need attention; run 'protondrive sync status'",
         });
     }
 

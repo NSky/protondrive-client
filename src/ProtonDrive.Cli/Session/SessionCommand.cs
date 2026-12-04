@@ -34,9 +34,9 @@ internal static class SessionCommand
                 return 0;
 
             case "encrypt":
-                if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
+                if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
                 {
-                    Console.Error.WriteLine("Encrypting the session is only available on Linux (systemd-creds) and Windows.");
+                    Console.Error.WriteLine("Encrypting the session is only available on Linux (systemd-creds), Windows and macOS.");
                     return 1;
                 }
 
@@ -102,9 +102,13 @@ internal static class SessionCommand
     }
 
     /// <summary>What encrypts the session on this OS (see <c>SessionProtectors</c>).</summary>
-    private static string Method => OperatingSystem.IsWindows() ? "Windows DPAPI" : "systemd-creds";
+    private static string Method =>
+        OperatingSystem.IsWindows() ? "Windows DPAPI" : OperatingSystem.IsMacOS() ? "a key in your macOS keychain" : "systemd-creds";
 
-    private static string MethodHelp => OperatingSystem.IsWindows() ? "Windows DPAPI, the default" : "systemd-creds, the default with systemd 256+";
+    private static string MethodHelp =>
+        OperatingSystem.IsWindows() ? "Windows DPAPI, the default"
+        : OperatingSystem.IsMacOS() ? "the macOS keychain, the default"
+        : "systemd-creds, the default with systemd 256+";
 
     /// <summary>One line for <c>session status</c> and <c>whoami</c>.</summary>
     public static string Describe(SessionStore store) => (store.HasSavedSession, store.IsEncrypted) switch

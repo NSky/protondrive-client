@@ -45,7 +45,7 @@ internal static class WindowsTask
 
         if (pairs.Load().Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; background sync picks it up within seconds.");
         }
 
         // Stop a running instance first, so the new one starts on this version and with the current folders.
@@ -92,28 +92,7 @@ internal static class WindowsTask
             : DescribeMode(query.Output);
 
         Console.WriteLine($"Background sync: {mode}");
-        Console.WriteLine($"Running now: {(BackgroundRunner.IsRunning(pairs.Options) ? "yes" : "no")}");
-
-        var attention = new SyncAttention(pairs.Options);
-        var problems = pairs.Load().Select(attention.GetSummary).OfType<string>().ToList();
-        Console.WriteLine(problems.Count == 0 ? "Synced folders: no problems" : "Synced folders that need attention:");
-        foreach (var problem in problems)
-        {
-            Console.WriteLine(problem);
-        }
-
-        var log = BackgroundRunner.LogPath(pairs.Options);
-        var recent = BackgroundLog.Tail(log, 15);
-        if (recent.Count > 0)
-        {
-            Console.WriteLine();
-            Console.WriteLine($"Recent log ({log}):");
-            foreach (var line in recent)
-            {
-                Console.WriteLine(line);
-            }
-        }
-
+        BackgroundRunner.PrintRunState(pairs);
         return 0;
     }
 
@@ -199,7 +178,8 @@ internal static class WindowsTask
 
     private static (int ExitCode, string Output) Schtasks(params string[] args)
     {
-        var startInfo = new ProcessStartInfo("schtasks.exe")
+        // A full path: by name alone, Windows would look in the current folder first.
+        var startInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

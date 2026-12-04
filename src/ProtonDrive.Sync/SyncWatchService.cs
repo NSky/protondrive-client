@@ -35,6 +35,15 @@ internal sealed record SyncWatchOptions
     /// service should restart on it). A pass in progress is never interrupted for it.
     /// </summary>
     public Func<bool>? StopWhenIdle { get; init; }
+
+    /// <summary>
+    /// Follows changes to the synced folders while watching: added folders start syncing, removed ones stop. Checked
+    /// between passes. Null watches the folders it was started with.
+    /// </summary>
+    public SyncPairWatcher? Folders { get; init; }
+
+    /// <summary>Called after the watched folders changed (see <see cref="Folders"/>), with what changed.</summary>
+    public Action<SyncPairChanges>? FoldersChanged { get; init; }
 }
 
 /// <summary>
@@ -44,6 +53,27 @@ internal sealed record SyncWatchOptions
 internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair> pairs, SyncWatchOptions options, ISyncObserver observer)
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+
+    /// <summary>Stops watching removed folders and starts on added ones; a new folder's first pass runs at once.</summary>
+    private static void Apply(List<PairState> states, SyncPairChanges changes)
+    {
+        foreach (var removed in changes.Removed)
+        {
+            var index = states.FindIndex(s => s.Pair == removed);
+            if (index >= 0)
+            {
+                states[index].Dispose();
+                states.RemoveAt(index);
+            }
+        }
+
+        foreach (var added in changes.Added)
+        {
+            var state = new PairState(added);
+            states.Add(state);
+            state.StartWatching();
+        }
+    }
 
     /// <summary>Runs until cancelled or <see cref="SyncWatchOptions.StopWhenIdle"/> says so. Throws only for errors that retrying cannot fix (e.g. the session ended).</summary>
     public async Task RunAsync(Func<Exception, bool> isFatal, CancellationToken cancellationToken)
@@ -62,6 +92,12 @@ internal sealed class SyncWatchService(SyncEngine engine, IReadOnlyList<SyncPair
                 if (options.StopWhenIdle?.Invoke() == true)
                 {
                     return;
+                }
+
+                if (options.Folders?.Poll() is { } changes)
+                {
+                    Apply(states, changes);
+                    options.FoldersChanged?.Invoke(changes);
                 }
 
                 var now = DateTime.UtcNow;

@@ -111,6 +111,8 @@ are fetched together, up to 50 items per request. New remote folders are likewis
 to 8 at once. Local changes are found by a scan of names,
 sizes and modification times (no file content is read). With `--watch`, file system events trigger a pass a few
 seconds after changes settle, the events feed is polled every 30 seconds, and a full scan runs every 15 minutes.
+`sync.json` is checked every 5 seconds: a folder added with `sync add` gets its first pass at once, and a removed
+one stops being watched, without a restart. Started in the background with no folders yet, it waits for the first.
 A pass that fails is retried a minute later, with a warning. A pass that fails with "401 (Unauthorized)" is first
 retried after 5 seconds without one: that is usually a single failed refresh of the access token (a network blip,
 or the network not back yet after a resume), and the next try refreshes again. If it fails again, the warning says

@@ -25,7 +25,7 @@ internal static class ServiceCommand
         Usage:
           protondrive service enable [--timer]   Sync in the background: continuously (default), or every 15 minutes
                                                  with --timer. On Linux it keeps running after you log out; on
-                                                 Windows it runs while you are logged on.
+                                                 Windows and macOS it runs while you are logged in.
           protondrive service disable            Stop syncing in the background
           protondrive service status             Show the background sync and its recent log
         """;
@@ -56,9 +56,20 @@ internal static class ServiceCommand
             };
         }
 
+        if (OperatingSystem.IsMacOS())
+        {
+            return positional[0] switch
+            {
+                "enable" => MacLaunchAgent.Enable(useTimer: flags.Contains("--timer"), sessionStore, new SyncPairStore(options)),
+                "disable" => MacLaunchAgent.Disable(),
+                "status" => MacLaunchAgent.Status(new SyncPairStore(options)),
+                _ => throw new ServiceException($"Unknown service command '{positional[0]}'."),
+            };
+        }
+
         if (!OperatingSystem.IsLinux())
         {
-            throw new ServiceException("Background sync is available on Linux (systemd) and Windows (Task Scheduler).");
+            throw new ServiceException("Background sync is available on Linux (systemd), Windows (Task Scheduler) and macOS (launchd).");
         }
 
         EnsureUserManager();
@@ -86,7 +97,7 @@ internal static class ServiceCommand
 
         if (pairs.Load().Count == 0)
         {
-            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; the service picks it up when it next starts.");
+            Console.Error.WriteLine($"Note: no folders are synced yet. Add one with '{AppInfo.CommandName} sync add <local-folder> <drive-folder>'; the service picks it up within seconds.");
         }
 
         var unit = useTimer ? TimerUnit : WatchUnit;

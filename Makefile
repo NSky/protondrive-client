@@ -81,9 +81,9 @@ packages:
 		$(NFPM) package --config packaging/nfpm/nfpm.yaml --packager rpm --target artifacts/
 
 # Windows and macOS: the program and its two native libraries, README, LICENSE and the docs, in one folder packed as
-# artifacts/protondrive-<version>-<rid>.zip (Windows) or .tar.gz (macOS). There is no installer or background service
-# yet. It cross-builds from Linux: the SDK signs the macOS program ad hoc, which Apple Silicon requires, and the
-# native libraries come signed in their packages.
+# artifacts/protondrive-<version>-<rid>.zip (Windows) or .tar.gz (macOS). There is no installer;
+# `service enable` sets up background sync. It cross-builds from Linux: the SDK signs the macOS program ad hoc, which
+# Apple Silicon requires, and the native libraries come signed in their packages.
 portable:
 	@case "$(RID)" in win-x64|win-arm64|osx-x64|osx-arm64) ;; *) echo "Set RID=win-x64, win-arm64, osx-x64 or osx-arm64" >&2; exit 1;; esac
 	rm -rf $(STAGE) artifacts/$(NAME).zip artifacts/$(NAME).tar.gz

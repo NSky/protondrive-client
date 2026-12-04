@@ -18,7 +18,7 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-// systemd stops services with SIGTERM: finish the current step and exit cleanly.
+// systemd and launchd stop services with SIGTERM: finish the current step and exit cleanly.
 using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
 {
     context.Cancel = true;
@@ -248,10 +248,10 @@ try
 
         case "service" when args.Length > 1 && args[1] == "run":
         {
-            // What the Windows scheduled task runs; not for use by hand.
-            if (!OperatingSystem.IsWindows() || args.Skip(2).Any(a => a != "--once"))
+            // What the Windows scheduled task and the macOS launchd agent run; not for use by hand.
+            if (!(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) || args.Skip(2).Any(a => a != "--once"))
             {
-                Console.Error.WriteLine("'service run' is what the Windows background task runs; use 'service enable'.");
+                Console.Error.WriteLine("'service run' is what the Windows and macOS background task runs; use 'service enable'.");
                 return 2;
             }
 
@@ -426,7 +426,8 @@ static void PrintHelp(ProtonDriveOptions options)
 
         {H("Background sync")}
           service enable              Keep syncing in the background: a systemd user service on Linux (also
-                                      after logging out), a scheduled task on Windows (while logged on)
+                                      after logging out), a scheduled task on Windows or a launchd agent on
+                                      macOS (while logged in)
               --timer                   sync every 15 minutes instead of continuously
           service disable             Stop background sync
           service status              Show the state of background sync

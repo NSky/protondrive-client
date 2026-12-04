@@ -27,7 +27,7 @@ const platforms = {
 
 const common = {
   license: 'MIT',
-  author: 'NSky Labs',
+  author: 'nSky Labs',
   homepage: 'https://github.com/NSky/protondrive-client#readme',
   repository: { type: 'git', url: 'git+https://github.com/NSky/protondrive-client.git' },
   bugs: { url: 'https://github.com/NSky/protondrive-client/issues' },

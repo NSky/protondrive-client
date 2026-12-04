@@ -2,27 +2,29 @@
 
 <p align="center">
   <img src="images/security-review.svg" width="720"
-       alt="Security review of protondrive 0.3.0, 30 November 2026: no high- or medium-severity issues. Reviewed by the project with AI assistance, not an independent audit.">
+       alt="Security review of protondrive 0.4.2, 3 December 2026: no high- or medium-severity issues. Reviewed by the project with AI assistance, not an independent audit.">
 </p>
 
 You give protondrive your Proton password, so you should be able to check what it does with it. This document
 describes how the code handles your password, your session and your files. Each point names the code it comes from,
 so you can check it yourself.
 
-**Scope and method.** This review covers the whole repository at commit `f9f19c9` (version 0.3.0, before its
-release, 2026-11-30). That is the code under `src/`, the packaging scripts and systemd units under `packaging/`, and
-the GitHub workflows that build the releases and the Proton packages. It looked hardest at what changed since the
-previous review (commit `54f13fc`, version 0.2.9): the MCP server for AI assistants, the file commands rewritten as
-library services, the `.deb` and `.rpm` packages, and the handling of special files such as named pipes. Proton's own libraries, the
+**Scope and method.** This review covers the whole repository at commit `fb98416` (version 0.4.2, before its
+release, 2026-12-03). That is the code under `src/`, the packaging scripts, systemd units and npm packages under
+`packaging/`, and the GitHub workflows that build the releases and the Proton packages. It looked hardest at what
+changed since the previous review (commit `f9f19c9`, version 0.3.0): sign-in in the browser, the Windows and macOS
+builds (session encryption with DPAPI and the macOS keychain, background sync with Task Scheduler and launchd,
+notifications, Windows paths in the MCP server), and the npm packages. Proton's own libraries, the
 [Drive SDK](https://github.com/ProtonDriveApps/sdk) and [dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto),
 were only read where this app calls them, not audited. The project ran the review itself with an AI assistant
 (Claude): one pass over all the code, then a separate check of each possible issue. **It is not an independent,
 third-party audit.**
 
 **Result.** No high- or medium-severity vulnerabilities were found. One low-impact point came up, and it is fixed
-in version 0.3.0; see [Hardening notes](#hardening-notes). The MCP server carries a risk that comes with any AI
-assistant that can change files; see [AI assistants (MCP)](#ai-assistants-mcp). The three points from the previous
-review were fixed in version 0.2.10.
+in version 0.4.2; see [Hardening notes](#hardening-notes). The browser sign-in's own few requests use the system's
+TLS validation rather than Proton's certificate pinning; see [Network](#network). The MCP server carries a risk that
+comes with any AI assistant that can change files; see [AI assistants (MCP)](#ai-assistants-mcp). The points from
+earlier reviews were fixed in versions 0.2.10 and 0.3.0.
 
 ## Your password
 
@@ -42,6 +44,15 @@ review were fixed in version 0.2.10.
   is an ordinary string and is not wiped. The two-factor code is read with echo, like any one-time code.
 - **The login is checked before anything is saved.** After the login, protondrive unlocks your primary address key.
   A wrong mailbox password is caught there, before any session is saved (`AuthService.cs`, `VerifyKeysAsync`).
+- **Or it never sees the password at all.** `protondrive login --browser` signs in on Proton's own page
+  (`account.proton.me`), the way Proton's desktop apps do: you type your password and two-factor code there, and
+  Proton hands this app a new session of its own (a session fork). protondrive makes a random 256-bit key and puts it
+  only in the fragment of the sign-in address (`#payload=...`), which browsers never send to a server. Proton's page
+  uses it to encrypt your key password, and protondrive decrypts it with AES-256-GCM
+  (`src/ProtonDrive.Core/Auth/BrowserLogin.cs`). The key and the decrypted key password are overwritten with zeros
+  after use, and a sign-in that is cancelled or times out (after 10 minutes) is withdrawn from Proton's server
+  (`AuthService.cs`, `LoginInBrowserAsync`). The address is printed so you can open it on another device; anyone who
+  sees it could sign in to *their* account in your terminal's place, but it gives them nothing of yours.
 
 ## Your session
 
@@ -64,6 +75,21 @@ review were fixed in version 0.2.10.
   `SessionStore.SetEncrypted`). This protects copies of the file, for example in backups or on another computer.
   It does not protect against programs running as you, which can ask systemd to decrypt it, just as they could read
   the plain file.
+- **On Windows, encrypted with DPAPI by default.** A new login is encrypted for your Windows user with DPAPI, with
+  an extra value of this app's own mixed in (`SessionProtector.cs`, `DpapiProtector`), so a copy of the file is
+  useless to another user or on another computer. As with systemd-creds, programs running as you can decrypt it.
+  Windows has no `0600`: the files are in your own `%LOCALAPPDATA%` folder, which only you (and administrators) can
+  open, and never in the roaming profile, so a domain does not copy the session to other computers.
+- **On macOS, encrypted with a key in the keychain by default.** A new login is encrypted with AES-256-GCM under a
+  random 256-bit key kept as a generic password in your login keychain (`src/ProtonDrive.Core/Auth/KeychainProtector.cs`).
+  The key is created and read through Apple's `/usr/bin/security`: it is stored with `security -i`, which reads the
+  command from standard input, so the key is never on a command line, and read back with
+  `find-generic-password -w`. Because that Apple program owns the keychain item's access list, a new version of
+  protondrive reads it without a keychain prompt. The file itself has mode `0600`. As elsewhere, programs running as
+  you can read the key while the keychain is unlocked.
+- **Turning encryption off asks first.** `protondrive session decrypt` shows a warning in red, explaining that a
+  plain copy works without your password or two-factor code, and asks before it changes anything. Without a
+  terminal it refuses unless you add `--yes` (`src/ProtonDrive.Cli/Session/SessionCommand.cs`).
 - **Logging out ends the session.** `protondrive logout` ends the session on Proton's server first, then deletes it
   locally (`AuthService.cs`, `LogoutAsync`). A stolen copy of the file stops working at that point.
 
@@ -75,13 +101,21 @@ review were fixed in version 0.2.10.
   the SDK's TLS policy. The SDK's default is strict validation with Proton's certificate pinning. The one handler
   protondrive adds (`src/ProtonDrive.Core/Auth/ProtonHttpHandler.cs`) only coordinates token refreshes between
   processes that share one session. It reads two token fields from refresh responses and logs neither of them.
+- **Except the browser sign-in's own requests.** The few requests that start a browser sign-in and wait for it
+  (`auth/v4/sessions/forks`) are made before there is a session, with .NET's own HTTP client
+  (`AuthService.cs`, `LoginInBrowserAsync`). They use the system's normal TLS validation, not the SDK's certificate
+  pinning. Someone able to intercept them would need a certificate your system trusts for `drive-api.proton.me`
+  (a company proxy, say), and could then take the new session's tokens; they still could not decrypt your files,
+  because the key that unlocks the key password is never sent. Everything after the sign-in goes through the SDK
+  again. If you do not want that, log in with plain `protondrive login`.
 - **No telemetry.** protondrive does not set the SDK's telemetry option, so the SDK uses `NullTelemetry`, which
   records nothing. protondrive sends nothing to anyone but Proton. It identifies itself to Proton as a third-party
   app, as [Application identification](../README.md#application-identification) describes.
 - **Debug output is opt-in.** `PROTONDRIVE_DEBUG_HTTP=1` prints one line per request (method, URL, status). `=2`
   also prints request headers, with `Authorization`, `x-pm-uid`, `Cookie` and any header whose name contains
   "token" replaced by `<redacted>` (`src/ProtonDrive.Core/Diagnostics/HttpTrace.cs`). Request and response bodies
-  are never printed. Without the variable, nothing is printed. The libraries themselves never write to the console:
+  are never printed. During a browser sign-in the printed URLs include its selector, which identifies the sign-in for
+  up to 10 minutes: do not share a trace of a sign-in in progress. Without the variable, nothing is printed. The libraries themselves never write to the console:
   the trace goes to a callback that only the command-line app points at stderr (`src/ProtonDrive.Cli/AppInfo.cs`),
   and a test fails if library code writes to the console.
 
@@ -99,8 +133,8 @@ review were fixed in version 0.2.10.
   It checks for overlapping synced folders again while holding the settings lock, so two `sync add` runs at once
   cannot both succeed (`src/ProtonDrive.Sync/Api/SyncFolders.cs`, `AddAsync`).
 - **Only regular files are read.** .NET shows named pipes, sockets and devices as ordinary files, and reading a
-  named pipe can block forever. protondrive asks the kernel for the real file type (`statx`) before reading a local
-  file, and again just before uploading it, so a pipe placed in a synced or uploaded folder is skipped, not read
+  named pipe can block forever. protondrive asks the system for the real file type (`statx` on Linux, `lstat` on
+  macOS, the file attributes on Windows) before reading a local file, and again just before uploading it, so a pipe placed in a synced or uploaded folder is skipped, not read
   (`src/ProtonDrive.Core/IO/LocalFileType.cs`, used by `LocalScanner.cs`, `SyncExecutor.cs` and `UploadService.cs`).
 - **Nothing is deleted permanently by sync.** Remote deletions go to the Proton Drive trash. Local deletions are
   moves into `<folder>/.protondrive/trash/`. Sync downloads are written under a random name in
@@ -137,7 +171,9 @@ receives as untrusted.
   only then placed under `--root`. The `--root` folder itself cannot be moved, renamed or trashed (`McpPaths.cs`).
 - **Local files stay inside `--local-dir`.** Without it, no tool reads or writes local files. With it, each local
   path is resolved through symbolic links in every part that exists, and refused if it ends up outside the folder,
-  or at a link that points nowhere. Uploads skip symbolic links and special files inside the folder, as above
+  or at a link that points nowhere. On Windows, junctions, short 8.3 names and letter case are resolved too (Windows
+  gives the final path of the opened item), a drive or share root is refused as `--local-dir` like `/`, and the
+  comparison ignores case. Uploads skip symbolic links and special files inside the folder, as above
   (`McpPaths.cs`, `Local`).
 - **Each option only takes power away.** `--read-only` removes every tool that changes Proton Drive,
   `--no-content` removes the only tool that returns file contents, and there is no tool that deletes permanently.
@@ -158,14 +194,35 @@ reaches the AI client, and with a model in the cloud, its provider; README,
 
 ## Other programs it runs
 
-protondrive starts `systemctl`, `loginctl`, `systemd-creds` and `notify-send` (or `gdbus`), and its own binary to
-read the version after an update. Each is started directly with a list of arguments, never through a shell, so no
-name or path can be interpreted as a command (`src/ProtonDrive.Cli/Service/ServiceCommand.cs`,
-`src/ProtonDrive.Cli/Notifications/DesktopNotifier.cs`, `src/ProtonDrive.Cli/Service/UpdateWatcher.cs`).
+protondrive starts these programs, and its own binary to read the version after an update or to run the sync in
+the background:
+
+| Where | Programs |
+| --- | --- |
+| Linux | `systemctl`, `loginctl`, `systemd-creds`, `notify-send` (or `gdbus`), `xdg-open` |
+| Windows | `schtasks.exe` and `conhost.exe` from the Windows system folder, and the browser through the shell |
+| macOS | `/bin/launchctl`, `/usr/bin/osascript`, `/usr/bin/open`, `/usr/bin/security` |
+
+Each is started directly with a list of arguments, never through a shell, so no name or path can be interpreted as
+a command (`src/ProtonDrive.Cli/Service/`, `src/ProtonDrive.Cli/Notifications/DesktopNotifier.cs`,
+`src/ProtonDrive.Cli/Terminal/BrowserOpener.cs`). The one exception is the sign-in address on Windows, which is
+opened through the shell, as any link is; protondrive builds that address itself. On macOS a notification is an
+AppleScript, and the title and text, which can include file names, go into it only as quoted AppleScript strings,
+with quotes and backslashes escaped and line breaks removed (`DesktopNotifier.AppleScript`; tested).
 
 The systemd units are fixed templates (`packaging/systemd/*.in`), filled in once by the installer with the install
 folders. No user data is ever written into a unit. `protondrive service enable` refuses to run as root or under
 `sudo`: sync always runs as the user who owns the files.
+
+On Windows and macOS, `service enable` registers a task of your own user (Task Scheduler, logon trigger, limited
+rights) or a launchd agent in your own `~/Library/LaunchAgents`. Each runs only `protondrive service run` from where
+protondrive is installed, with no folder names or other user data in its definition; the definitions are written as
+XML with every value escaped (`WindowsTask.cs`, `MacLaunchAgent.cs`; tested with awkward paths). `service run`
+supervises `sync --watch`, allows one copy per user (a lock file in the state folder), and stops on a signal only
+your own user can send: a named event in your logon session on Windows, SIGTERM on macOS
+(`src/ProtonDrive.Cli/Service/BackgroundRunner.cs`). Its log is in your state folder. On macOS a synced folder in
+Documents, Desktop or Downloads needs Full Disk Access for protondrive: `service enable` says so, and grants nothing
+itself.
 
 ## Building and releases
 
@@ -178,6 +235,12 @@ folders. No user data is ever written into a unit. `protondrive service enable` 
   checked against a recorded SHA-256 before it runs (`packaging/nfpm/install-nfpm.sh`).
 - **The AUR key is used only to push the package.** The release workflow writes the AUR SSH key for an
   unprivileged build user and pins the AUR's host key, so the push cannot be redirected.
+- **npm packages carry the same build.** The npm package `@nskylabs/protondrive-cli` contains only a small launcher
+  (`packaging/npm/protondrive.js`); the program comes from a package per platform (`-linux-x64` and so on), which
+  holds the same self-contained build as the release archive. Nothing runs at install time: there are no install
+  scripts. The launcher starts the program directly, with no shell, and passes on its arguments, streams and exit
+  code. The release workflow publishes with npm's trusted publishing and provenance, so npm shows which workflow
+  run built each package; a token kept as a repository secret is used only while trusted publishing is being set up.
 - **Proton's libraries come from this project's feed.** Proton does not publish its .NET libraries on nuget.org.
   This repository's workflows (`proton-cryptography.yml`, `proton-drive-sdk.yml`) build them from Proton's
   repositories, at Proton's commits and release tags, without changing the sources. Each package records the exact
@@ -187,6 +250,15 @@ folders. No user data is ever written into a unit. `protondrive service enable` 
   You can check it: every build log is public, and you can rebuild the packages yourself from the same commits.
 
 ## Hardening notes
+
+### Fixed in 0.4.2
+
+1. **Two programs were started by name.** On Windows, `service enable`, `disable` and `status` ran `schtasks.exe`
+   by name, and Windows looks for a program in the current folder before its system folder. A `schtasks.exe` placed
+   in the folder you ran the command from would have run as you, with the task definition. Someone who can put a
+   program in your current folder can usually run it as you anyway, so this was not judged exploitable. On macOS,
+   the browser sign-in ran `open` through `PATH`. Both are now started from their full system path, like
+   `conhost.exe`, `launchctl` and `osascript` already were.
 
 ### Fixed in 0.3.0
 

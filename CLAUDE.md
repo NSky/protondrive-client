@@ -39,7 +39,7 @@ Three projects, all namespaces under `NSkyLabs.ProtonDrive`:
   (`CliAttentionText` in the CLI).
 - **`ProtonDrive.Cli`**: the `protondrive` executable. `Program.cs` dispatches commands with a plain `switch` (no
   command-line library). Subfolders: `Drive/` (file commands, thin wrappers over the public `DriveFiles`), `Sync/`,
-  `Service/` (systemd units, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file,
+  `Service/` (systemd units, the Windows task and the macOS launchd agent with their shared `service run` supervisor, update restart), `Terminal/` (progress, prompts, ANSI), `Notifications/` (attention file,
   desktop notifications, systemd status), `Mcp/` (`protondrive mcp`: a stdio MCP server whose tools, `McpTools`, call
   `DriveFiles` and word the results for the client; stdout carries the protocol, so nothing else may write to it, and
   the tools never touch the console. Tools that change something run one at a time, reads run side by side).
@@ -74,7 +74,8 @@ The libraries take their folders and identity from `ProtonDriveOptions` (Core): 
 `ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
 Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
 The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+ (a new login falls back to plain if encrypting fails),
-DPAPI on Windows by default (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
+DPAPI on Windows by default, AES-GCM under a key in the login keychain on macOS by default (`KeychainProtector`,
+through `/usr/bin/security`) (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
 only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.
 The CLI's own name, version and identity are in `AppInfo` (in the CLI, not Core): `Program.cs` builds the options
 once with `AppInfo.ForThisUser()` and passes them down; `AuthenticatedContext.Options` and `SyncPairStore.Options`

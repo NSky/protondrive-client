@@ -14,7 +14,8 @@ internal interface ISessionProtector
 {
     /// <summary>
     /// New logins are saved encrypted unless the user turned encryption off: true where it needs no setup (DPAPI on
-    /// Windows, systemd-creds where systemd 256 or newer is installed). Elsewhere encryption is turned on by the user.
+    /// Windows, the keychain on macOS, systemd-creds where systemd 256 or newer is installed). Elsewhere encryption is
+    /// turned on by the user.
     /// </summary>
     bool EncryptsByDefault => false;
 
@@ -27,7 +28,9 @@ internal interface ISessionProtector
 internal static class SessionProtectors
 {
     public static ISessionProtector ForThisOS() =>
-        OperatingSystem.IsWindows() ? DpapiProtector.Instance : SystemdCredentialProtector.Instance;
+        OperatingSystem.IsWindows() ? DpapiProtector.Instance
+        : OperatingSystem.IsMacOS() ? KeychainProtector.Instance
+        : SystemdCredentialProtector.Instance;
 }
 
 /// <summary>

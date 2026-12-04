@@ -275,7 +275,13 @@ internal static class SyncCommand
 
     private static async Task<int> WatchAsync(ProtonDriveAccount auth, SyncPairStore store, string? idOrPath, bool showProgress, CancellationToken cancellationToken)
     {
-        var pairs = SelectPairs(store, idOrPath);
+        var underSystemd = Environment.GetEnvironmentVariable("INVOCATION_ID") is { Length: > 0 };
+        var supervised = BackgroundRunner.IsSupervised;
+
+        // In the background, no folders yet is no error: the first 'sync add' starts it.
+        var pairs = idOrPath is null && (underSystemd || supervised) && store.Load().Count == 0
+            ? []
+            : SelectPairs(store, idOrPath);
         var reporter = new AttentionReporter(pairs, store.Options);
 
         AuthenticatedContext context;
@@ -294,17 +300,17 @@ internal static class SyncCommand
         reporter.UpdateStatus();
 
         Console.Error.WriteLine($"{AppInfo.CommandName} {AppInfo.Version}");
-        Console.Error.WriteLine($"Watching {pairs.Count} folder(s). Press Ctrl+C to stop.");
+        Console.Error.WriteLine(pairs.Count == 0
+            ? $"No folders to sync yet; waiting for one to be added with '{AppInfo.CommandName} sync add'."
+            : $"Watching {pairs.Count} folder(s). Press Ctrl+C to stop.");
         foreach (var pair in pairs)
         {
             Console.Error.WriteLine($"  {ConsoleSyncObserver.Describe(pair)}");
         }
 
-        // A new version installed while watching: under systemd or 'service run' (Windows), restart on it once no
+        // A new version installed while watching: under systemd or 'service run' (Windows, macOS), restart on it once no
         // pass is running; in a terminal, say so once and keep going.
         var updates = UpdateWatcher.Create();
-        var underSystemd = Environment.GetEnvironmentVariable("INVOCATION_ID") is { Length: > 0 };
-        var supervised = BackgroundRunner.IsSupervised;
         var updateNoted = false;
         bool StopForUpdate()
         {
@@ -323,14 +329,51 @@ internal static class SyncCommand
             return false;
         }
 
-        var service = new SyncWatchService(engine, pairs, new SyncWatchOptions { StopWhenIdle = StopForUpdate, TokenRefresh = context.TokenRefresh }, observer);
+        // Folders added with 'sync add' (or removed) while watching are picked up without a restart. Watching one
+        // folder follows only that one.
+        var folders = new SyncPairWatcher(
+            store,
+            pairs,
+            idOrPath is null ? null : all => SyncPairStore.Find(all, idOrPath) is { } only ? [only] : []);
+        void OnFoldersChanged(SyncPairChanges changes)
+        {
+            foreach (var removed in changes.Removed)
+            {
+                Console.Error.WriteLine($"No longer watching {ConsoleSyncObserver.Describe(removed)}");
+            }
+
+            foreach (var added in changes.Added)
+            {
+                Console.Error.WriteLine($"Now watching {ConsoleSyncObserver.Describe(added)}");
+            }
+
+            if (folders.Current.Count == 0)
+            {
+                Console.Error.WriteLine($"No folders to sync; waiting for one to be added with '{AppInfo.CommandName} sync add'.");
+            }
+
+            reporter.Pairs = folders.Current;
+            reporter.UpdateStatus();
+        }
+
+        var service = new SyncWatchService(
+            engine,
+            pairs,
+            new SyncWatchOptions
+            {
+                StopWhenIdle = StopForUpdate,
+                TokenRefresh = context.TokenRefresh,
+                Folders = folders,
+                FoldersChanged = OnFoldersChanged,
+            },
+            observer);
         try
         {
             await service.RunAsync(IsFatal, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsFatal(ex))
         {
-            foreach (var pair in pairs)
+            foreach (var pair in folders.Current)
             {
                 reporter.Attention.Raise(pair, SyncAttention.SessionEndedNotice);
             }

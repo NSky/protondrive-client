@@ -1,26 +1,33 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using NSkyLabs.ProtonDrive.Sync;
 
 namespace NSkyLabs.ProtonDrive.Cli.Service;
 
 /// <summary>
-/// <c>service run [--once]</c>: what the Windows scheduled task runs (<see cref="WindowsTask"/>), in place of
-/// systemd. It runs <c>sync --watch</c> (or one <c>sync</c> pass with <c>--once</c>) as a child process with its
-/// output going to <see cref="BackgroundLog"/>, and restarts it the way the systemd unit does.
+/// <c>service run [--once]</c>: what the Windows scheduled task (<see cref="WindowsTask"/>) and the macOS launchd agent
+/// (<see cref="MacLaunchAgent"/>) run, in place of systemd. It runs <c>sync --watch</c> (or one <c>sync</c> pass with
+/// <c>--once</c>) as a child process with its output going to <see cref="BackgroundLog"/>, and restarts it the way the
+/// systemd unit does.
 /// </summary>
 /// <remarks>
 /// <para>Exit codes of the child (<see cref="Decide"/>): 3, the session has ended, stops for good, since every
 /// restart would fail the same way until the user logs in again. 75, a new version was installed, restarts at once.
 /// 0 and 130 stop. Anything else restarts after a minute.</para>
 /// <para>The child's output is redirected, so it writes plain lines as it does for the journal: no colors, no live
-/// displays. It runs in a job object that ends it if this process ends, and stops cleanly when
-/// <see cref="RequestStop"/> sets the stop event, whose name it gets in <see cref="StopEventVariable"/>.</para>
+/// displays. On Windows it runs in a job object that ends it if this process ends, and stops cleanly when
+/// <see cref="RequestStop"/> sets the stop event, whose name it gets in <see cref="StopEventVariable"/>. On macOS
+/// launchd stops this process with SIGTERM, which it passes on to the child; when this process ends, launchd ends
+/// the rest of its process group, the child included.</para>
 /// <para>A lock file held while running keeps a second copy from starting and tells <c>service status</c> it runs.</para>
 /// </remarks>
 internal static class BackgroundRunner
 {
-    /// <summary>Set for the child: the name of the event that asks it to stop, like SIGTERM from systemd.</summary>
+    /// <summary>
+    /// Set for the child: on Windows the name of the event that asks it to stop, like SIGTERM from systemd; on macOS
+    /// only a marker, since the stop request is SIGTERM itself.
+    /// </summary>
     public const string StopEventVariable = "PROTONDRIVE_STOP_EVENT";
 
     private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(60);
@@ -55,6 +62,7 @@ internal static class BackgroundRunner
 
     /// <summary>The <c>service run</c> command.</summary>
     [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("macos")]
     public static async Task<int> RunAsync(bool once, ProtonDriveOptions options, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(options.StateDirectory);
@@ -71,11 +79,14 @@ internal static class BackgroundRunner
 
         using var heldLock = lockFile;
         using var log = new BackgroundLog(LogPath(options));
-        using var stopEvent = new EventWaitHandle(false, EventResetMode.ManualReset, StopEventName);
-        stopEvent.Reset();
+        // macOS: launchd's SIGTERM reaches this process as cancellationToken (see Program.cs).
+        using var stopEvent = OperatingSystem.IsWindows() ? new EventWaitHandle(false, EventResetMode.ManualReset, StopEventName) : null;
+        stopEvent?.Reset();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var stopWait = ThreadPool.RegisterWaitForSingleObject(stopEvent, (_, _) => stop.Cancel(), null, Timeout.Infinite, executeOnlyOnce: true);
-        using var job = KillOnCloseJob.Create();
+        var stopWait = stopEvent is null
+            ? null
+            : ThreadPool.RegisterWaitForSingleObject(stopEvent, (_, _) => stop.Cancel(), null, Timeout.Infinite, executeOnlyOnce: true);
+        using var job = OperatingSystem.IsWindows() ? KillOnCloseJob.Create() : null;
 
         try
         {
@@ -112,7 +123,7 @@ internal static class BackgroundRunner
         }
         finally
         {
-            stopWait.Unregister(null);
+            stopWait?.Unregister(null);
         }
     }
 
@@ -144,6 +155,43 @@ internal static class BackgroundRunner
         return true;
     }
 
+    /// <summary>
+    /// The part of <c>service status</c> Windows and macOS share: whether <c>service run</c> is running, the synced
+    /// folders that need attention, and the log's last lines.
+    /// </summary>
+    public static void PrintRunState(SyncPairStore pairs)
+    {
+        Console.WriteLine($"Running now: {(IsRunning(pairs.Options) ? "yes" : "no")}");
+
+        var attention = new SyncAttention(pairs.Options);
+        var problems = pairs.Load().Select(attention.GetSummary).OfType<string>().ToList();
+        Console.WriteLine(problems.Count == 0 ? "Synced folders: no problems" : "Synced folders that need attention:");
+        foreach (var problem in problems)
+        {
+            Console.WriteLine(problem);
+        }
+
+        var log = LogPath(pairs.Options);
+        var recent = BackgroundLog.Tail(log, 15);
+        if (recent.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Recent log ({log}):");
+            foreach (var line in recent)
+            {
+                Console.WriteLine(line);
+            }
+        }
+
+        // macOS keeps background programs out of Documents, Desktop, Downloads and iCloud Drive until the user allows
+        // it; the sync then only sees "Operation not permitted".
+        if (OperatingSystem.IsMacOS() && recent.Any(line => line.Contains("Operation not permitted", StringComparison.Ordinal)))
+        {
+            Console.WriteLine();
+            Console.WriteLine(MacLaunchAgent.FullDiskAccessHint);
+        }
+    }
+
     /// <summary>A <c>service run</c> holds its lock file.</summary>
     public static bool IsRunning(ProtonDriveOptions options)
     {
@@ -171,6 +219,7 @@ internal static class BackgroundRunner
     }
 
     [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("macos")]
     private static async Task<int> RunChildAsync(bool once, BackgroundLog log, KillOnCloseJob? job, CancellationToken stop)
     {
         var startInfo = new ProcessStartInfo(Environment.ProcessPath!)
@@ -189,13 +238,17 @@ internal static class BackgroundRunner
         }
 
         startInfo.ArgumentList.Add("--no-progress");
-        startInfo.Environment[StopEventVariable] = StopEventName;
+        startInfo.Environment[StopEventVariable] = OperatingSystem.IsWindows() ? StopEventName : "SIGTERM";
 
         using var child = new Process { StartInfo = startInfo };
         child.OutputDataReceived += (_, e) => { if (e.Data is not null) { log.WriteLine(e.Data); } };
         child.ErrorDataReceived += (_, e) => { if (e.Data is not null) { log.WriteLine(e.Data); } };
         child.Start();
-        job?.Add(child);
+        if (OperatingSystem.IsWindows())
+        {
+            job?.Add(child);
+        }
+
         child.StandardInput.Close();
         child.BeginOutputReadLine();
         child.BeginErrorReadLine();
@@ -206,7 +259,13 @@ internal static class BackgroundRunner
         }
         catch (OperationCanceledException)
         {
-            // The child saw the same stop event: give it time to finish the current step.
+            // On Windows the child saw the same stop event; elsewhere it is told with SIGTERM, as systemd does. Either
+            // way, give it time to finish the current step.
+            if (!OperatingSystem.IsWindows())
+            {
+                _ = Kill(child.Id, SigTerm);
+            }
+
             using var grace = new CancellationTokenSource(StopGrace);
             try
             {
@@ -224,6 +283,11 @@ internal static class BackgroundRunner
         child.WaitForExit();
         return child.ExitCode;
     }
+
+    private const int SigTerm = 15;
+
+    [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static extern int Kill(int pid, int signal);
 
     /// <summary>For the child (<c>sync</c>): cancels <paramref name="cts"/> when <c>service run</c> asks it to stop.</summary>
     public static IDisposable? WatchForStopRequest(CancellationTokenSource cts)

@@ -10,7 +10,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `login [-u <name>]`, `login --browser` | Sign in; password, 2FA code and mailbox password are prompted. With `--browser` (`-b`) you sign in on Proton's page in a browser instead, on this or another device, and no password passes through protondrive; it waits up to 10 minutes |
 | `whoami` | Show the signed-in account and check that the keys unlock |
 | `logout` | End the session on the server and delete the local session |
-| `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+) or Windows DPAPI, or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required) |
+| `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+), Windows DPAPI or a key in the macOS keychain (both the default for new logins), or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required) |
 | `ls [path]` | List one level of a folder in My files (default: the root) |
 | `info <remote-path>...` | Show everything Proton Drive knows about a file or folder (also: `stat`) |
 | `download <remote-path> <local-folder> [--no-progress]` | Download a file or a folder |
@@ -19,12 +19,12 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `move <source>... <destination>` | Move files or folders into a folder, or move or rename one item |
 | `rename <remote-path> <new-name>` | Rename a file or folder, keeping it in its folder (also: `ren`) |
 | `delete <remote-path>... [-r] [--permanent] [-y]` | Move files or folders to the Proton Drive trash, or delete them permanently |
-| `sync add <local-folder> <drive-folder>` | Keep a folder on this computer and a folder in My files on Proton Drive in sync; either is created if missing. The Proton Drive folder always uses `/`: `sync add ~/Proton /Backup/Laptop` on Linux and macOS, `sync add C:\Users\you\Proton /Backup/Laptop` on Windows |
-| `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed |
+| `sync add <local-folder> <drive-folder>` | Keep a folder on this computer and a folder in My files on Proton Drive in sync; either is created if missing. The Proton Drive folder always uses `/`: `sync add ~/Proton /Backup/Laptop` on Linux and macOS, `sync add C:\Users\you\Proton /Backup/Laptop` on Windows. A running `sync --watch` or background sync picks it up within seconds |
+| `sync remove <local-folder\|id>` | Stop syncing a folder; no files are changed. A running `sync --watch` or background sync stops watching it within seconds |
 | `sync list`, `sync status` | Show synced folders, their last sync and whether a sync is running |
 | `sync [<local-folder\|id>] [--watch] [--dry-run] [--force] [--no-progress]` | Sync all folders (or one) once, or continuously |
 | `mcp [--read-only] [--root <path>] [--local-dir <folder>] [--no-content] [--max-read <size>]` | Let an AI assistant use Proton Drive through the Model Context Protocol (see [MCP.md](MCP.md)) |
-| `service enable [--timer]`, `service disable`, `service status` | Sync in the background: on Linux as your own systemd user service, also after logging out; on Windows as your own Task Scheduler task, while you are logged on, with its log in `%LOCALAPPDATA%\protondrive\state\logs\sync.log`. `service run [--once]` is what that task runs, not for use by hand |
+| `service enable [--timer]`, `service disable`, `service status` | Sync in the background: on Linux as your own systemd user service, also after logging out; on Windows as your own Task Scheduler task, while you are logged on, with its log in `%LOCALAPPDATA%\protondrive\state\logs\sync.log`; on macOS as your own launchd agent, while you are logged in, with its log in `~/Library/Application Support/protondrive/state/logs/sync.log`. `service run [--once]` is what the Windows task and the macOS agent run, not for use by hand |
 
 Remote paths are relative to My files: `Docs/2024` and `/Docs/2024` are the same.
 

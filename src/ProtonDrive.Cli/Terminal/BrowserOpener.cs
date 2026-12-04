@@ -17,7 +17,7 @@ internal static class BrowserOpener
             }
             else if (OperatingSystem.IsMacOS())
             {
-                startInfo = new ProcessStartInfo("open") { ArgumentList = { url.AbsoluteUri } };
+                startInfo = new ProcessStartInfo("/usr/bin/open") { ArgumentList = { url.AbsoluteUri } };
             }
             else
             {
