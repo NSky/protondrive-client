@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Unofficial Proton Drive command-line client (`protondrive`) with bidirectional folder sync, in C# / .NET 10, Linux only.
+Unofficial Proton Drive command-line client (`protondrive`) with bidirectional folder sync, in C# / .NET 10, cross-platform.
 It is built on Proton's own Drive SDK and crypto libraries, never a reimplementation of Proton's API or encryption.
 
 ## Commands

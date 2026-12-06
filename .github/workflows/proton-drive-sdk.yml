@@ -22,7 +22,7 @@ name: Proton Drive SDK packages
 
 on:
   schedule:
-    - cron: "47 5 * * 1"
+    - cron: "47 5 * * 5"
   workflow_dispatch:
     inputs:
       upstream_ref:

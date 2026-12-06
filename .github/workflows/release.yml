@@ -343,7 +343,8 @@ jobs:
   # its npm package is out: the registry checks that the package's "mcpName" names the server. server.json gets this
   # release's version here. mcp-publisher signs in with this run's GitHub identity (OIDC), which, unlike a personal
   # login, may publish in the NSky organization's namespace; no secret is needed. A version the registry already has
-  # (a re-run) is skipped: it never accepts the same version twice.
+  # (a re-run) is skipped: it never accepts the same version twice. Right after the npm job, npm may not serve the new
+  # version yet, so the job waits for it and retries.
   mcp-registry:
     name: Publish to the MCP Registry
     needs: [checks, npm]
@@ -376,7 +377,23 @@ jobs:
             exit 0
           fi
           "$RUNNER_TEMP/bin/mcp-publisher" login github-oidc
-          "$RUNNER_TEMP/bin/mcp-publisher" publish
+          # The registry checks the npm package, which npm may not serve yet just after the npm job published it:
+          # wait for npm to show the version, then retry while the registry still reports it missing.
+          for attempt in $(seq 1 20); do
+            npm view "$(jq -r '.packages[0].identifier' server.json)@$VERSION" version > /dev/null 2>&1 && break
+            echo "Waiting for npm to serve version $VERSION ($attempt)..."
+            sleep 30
+          done
+          for attempt in $(seq 1 10); do
+            if "$RUNNER_TEMP/bin/mcp-publisher" publish 2> publish-error.txt; then
+              exit 0
+            fi
+            cat publish-error.txt >&2
+            grep -q "was not found" publish-error.txt || exit 1
+            echo "The registry does not see the npm version yet; retrying in 30 seconds ($attempt)..."
+            sleep 30
+          done
+          exit 1
 
   aur:
     name: Update the AUR package
