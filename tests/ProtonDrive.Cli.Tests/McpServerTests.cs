@@ -45,9 +45,46 @@ public sealed class McpServerTests : IDisposable
         Assert.Equal(64 * 1024, options.MaxReadBytes);
     }
 
+    [Fact]
+    public void Values_can_be_joined_to_their_option_with_an_equals_sign()
+    {
+        // MCP clients build named arguments from the registry's server.json as --flag=value.
+        var options = McpOptions.Parse(["--root=/Shared with AI", "--local-dir=/tmp/a=b", "--max-read=4M"]);
+
+        Assert.Equal("/Shared with AI", options.Root);
+        Assert.Equal("/tmp/a=b", options.LocalDirectory);
+        Assert.Equal(4 * 1024 * 1024, options.MaxReadBytes);
+    }
+
+    [Fact]
+    public void Every_argument_the_registry_lists_is_accepted()
+    {
+        var root = Directory.GetParent(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Join(root.FullName, "server.json")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Join(root.FullName, "server.json")));
+        var package = json.RootElement.GetProperty("packages")[0];
+        Assert.Equal("@nskylabs/protondrive-cli", package.GetProperty("identifier").GetString());
+
+        var arguments = package.GetProperty("packageArguments").EnumerateArray().ToList();
+        Assert.Equal("mcp", arguments[0].GetProperty("value").GetString());
+
+        // What a client runs after "protondrive mcp": every named argument with a value.
+        var named = arguments.Skip(1).Select(a => $"{a.GetProperty("name").GetString()}=/value").ToArray();
+        Assert.NotEmpty(named);
+        McpOptions.Parse(named);
+    }
+
     [Theory]
     [InlineData("--bogus")]
     [InlineData("--root")]
+    [InlineData("--root=")]
+    [InlineData("--read-only=yes")]
+    [InlineData("--bogus=1")]
     [InlineData("--root", "--read-only")]
     [InlineData("--max-read", "0")]
     [InlineData("--max-read", "-5")]

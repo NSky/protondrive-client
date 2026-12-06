@@ -25,30 +25,50 @@ internal sealed record McpOptions
 
     public long MaxReadBytes { get; init; } = DefaultMaxReadBytes;
 
+    /// <summary>
+    /// Reads the options. A value follows its option (<c>--root /Docs</c>) or is joined to it with <c>=</c>
+    /// (<c>--root=/Docs</c>), the form MCP clients build from the registry's description of the server.
+    /// </summary>
     public static McpOptions Parse(IReadOnlyList<string> args)
     {
         var options = new McpOptions();
 
         for (var i = 0; i < args.Count; i++)
         {
+            var name = args[i];
+            string? joined = null;
+            if (name.StartsWith("--", StringComparison.Ordinal) && name.IndexOf('=', StringComparison.Ordinal) is > 2 and var equals)
+            {
+                joined = name[(equals + 1)..];
+                name = name[..equals];
+            }
+
             string Value()
             {
+                if (joined is not null)
+                {
+                    return joined.Length > 0 ? joined : throw new McpUsageException($"{name} needs a value.");
+                }
+
                 if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 {
-                    throw new McpUsageException($"{args[i]} needs a value.");
+                    throw new McpUsageException($"{name} needs a value.");
                 }
 
                 return args[++i];
             }
 
-            options = args[i] switch
+            McpOptions Flag(McpOptions changed) =>
+                joined is null ? changed : throw new McpUsageException($"{name} takes no value.");
+
+            options = name switch
             {
-                "--read-only" => options with { ReadOnly = true },
-                "--no-content" => options with { AllowContent = false },
+                "--read-only" => Flag(options with { ReadOnly = true }),
+                "--no-content" => Flag(options with { AllowContent = false }),
                 "--root" => options with { Root = Value() },
                 "--local-dir" => options with { LocalDirectory = Value() },
                 "--max-read" => options with { MaxReadBytes = ParseSize(Value()) },
-                "--no-progress" or "-q" or "--quiet" => options,
+                "--no-progress" or "-q" or "--quiet" => Flag(options),
                 var other => throw new McpUsageException($"Unknown option '{other}'."),
             };
         }

@@ -33,6 +33,8 @@ name: Release
 # and does not update the AUR package. It skips the tests and the smoke test on macOS on Apple Silicon, whose runners
 # can keep a job waiting for a long time; the osx-arm64 files are still built and published on GitHub.
 #
+# After the npm packages, the "mcp-registry" job lists the MCP server in the MCP Registry (server.json, see that job).
+#
 # After the release is published, the "aur" job updates the AUR package nsky-protondrive-client-bin
 # (packaging/aur/update-aur.sh). It needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
 # whose public half is added to the AUR account that maintains the package. Optional repository variables
@@ -336,6 +338,45 @@ jobs:
             # "./": npm reads "npm/<file>" as a GitHub repository.
             npm publish "./$package" --access public --provenance
           done
+
+  # Lists the MCP server in the MCP Registry (registry.modelcontextprotocol.io) under io.github.NSky/protondrive, once
+  # its npm package is out: the registry checks that the package's "mcpName" names the server. server.json gets this
+  # release's version here. mcp-publisher signs in with this run's GitHub identity (OIDC), which, unlike a personal
+  # login, may publish in the NSky organization's namespace; no secret is needed. A version the registry already has
+  # (a re-run) is skipped: it never accepts the same version twice.
+  mcp-registry:
+    name: Publish to the MCP Registry
+    needs: [checks, npm]
+    if: github.ref_type == 'tag' && needs.checks.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # mcp-publisher login github-oidc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            server.json
+            packaging/mcp-registry
+
+      - name: Install mcp-publisher
+        run: packaging/mcp-registry/install-mcp-publisher.sh "$RUNNER_TEMP/bin"
+
+      - name: Publish
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+        run: |
+          name=$(jq -r .name server.json)
+          jq --arg v "$VERSION" '.version = $v | .packages[].version = $v' server.json > server.json.new
+          mv server.json.new server.json
+          status=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://registry.modelcontextprotocol.io/v0.1/servers/${name%%/*}%2F${name#*/}/versions/$VERSION")
+          if [ "$status" = 200 ]; then
+            echo "$name $VERSION is already in the MCP Registry"
+            exit 0
+          fi
+          "$RUNNER_TEMP/bin/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/bin/mcp-publisher" publish
 
   aur:
     name: Update the AUR package

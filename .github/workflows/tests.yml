@@ -24,6 +24,7 @@ on:
       - nuget.config
       - ProtonDrive.slnx
       - .gitattributes
+      - server.json # the CLI tests check its arguments against 'protondrive mcp'
       - .github/workflows/tests.yml
 
 permissions:

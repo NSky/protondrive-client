@@ -36,6 +36,7 @@ computer keeps everything local.
   and the folder itself cannot be moved, renamed or trashed.
 - `--local-dir <folder>` is the only local folder `upload` and `download` may use; without it, the server cannot read
   or write local files at all. Symbolic links that lead out of the folder are refused.
+- An option's value follows it (`--root /Docs`) or is joined to it with `=` (`--root=/Docs`).
 - Tools that change something run one at a time; tools that only read can run side by side. `trash` is marked
   destructive, and the read tools read-only, so clients can ask you
   before running the others.
@@ -44,7 +45,9 @@ computer keeps everything local.
 
 ## Setting it up
 
-The server is called **Proton Drive** in the clients' settings.
+The server is called **Proton Drive** in the clients' settings. It is listed in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.NSky/protondrive` (`server.json` in the
+repository), so clients that browse the registry can find it and set it up from there.
 
 Claude Code, for all your projects (without `--scope user`, it is only available in the folder you run this in):
 

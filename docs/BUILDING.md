@@ -135,6 +135,16 @@ first versions were published with the repository secret `NPM_TOKEN`, a token th
 scope. npm uses the token while the secret is set; delete the secret, and the token on npmjs.com, once every package
 has its trusted publisher. npm revokes tokens that publish without two-factor authentication in January 2027 anyway.
 
+**MCP Registry.** Once the npm packages are out, the `mcp-registry` job lists the MCP server in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.NSky/protondrive`. It publishes `server.json`
+from the repository root, with this release's version filled in, using `mcp-publisher` (a pinned release, checked
+against its SHA-256 by `packaging/mcp-registry/install-mcp-publisher.sh`). The registry checks that the npm package
+`@nskylabs/protondrive-cli` names the server in its `mcpName` field, which `packaging/npm/stage.mjs` copies from
+`server.json`. `mcp-publisher` signs in with the workflow run's GitHub identity (OIDC), which may publish in the NSky
+organization's namespace; no secret is needed. A version the registry already has is skipped, so the job can be
+re-run. Pre-releases are not listed. Check the server description with `mcp-publisher validate` after changing
+`server.json`; the registry allows 100 characters.
+
 After publishing the release, the workflow updates the AUR package
 [`nsky-protondrive-client-bin`](https://aur.archlinux.org/packages/nsky-protondrive-client-bin) with
 `packaging/aur/update-aur.sh`. In an Arch Linux container, the script sets the new `pkgver`, computes the
