@@ -3,6 +3,15 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] - 2026-12-06
+
+### Changed
+
+- **Proton Drive SDK 0.34.0 and Proton cryptography 0.40.2.** Proton moved the SDK's Drive cryptography behind one
+  interface, made decoding a damaged address or user key a warning instead of a failure, frees download buffers when a
+  download fails or is cancelled, and keeps the original stack traces of its errors. SQLite and the other .NET
+  libraries move to version 11, as the SDK's do.
+
 ## [0.4.3] - 2026-12-05
 
 ### Added
