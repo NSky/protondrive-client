@@ -232,7 +232,9 @@ itself.
   started workflow reach its scripts as environment variables, never pasted into the script.
 - **The package scripts only print.** The `.deb` and `.rpm` install and remove scripts, which run as root, print a
   message and change nothing (`packaging/nfpm/`). The packaging tool, nfpm, is downloaded at a pinned version and
-  checked against a recorded SHA-256 before it runs (`packaging/nfpm/install-nfpm.sh`).
+  checked against a recorded SHA-256 before it runs (`packaging/nfpm/install-nfpm.sh`). So is `mcp-publisher`, which
+  lists the MCP server in the MCP Registry (`packaging/mcp-registry/install-mcp-publisher.sh`); it signs in with the
+  workflow run's own short-lived GitHub identity, so no registry secret is kept.
 - **The AUR key is used only to push the package.** The release workflow writes the AUR SSH key for an
   unprivileged build user and pins the AUR's host key, so the push cannot be redirected.
 - **npm packages carry the same build.** The npm package `@nskylabs/protondrive-cli` contains only a small launcher

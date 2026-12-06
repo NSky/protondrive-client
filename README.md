@@ -320,6 +320,8 @@ Each of these only takes power away:
   items to the Proton Drive trash, and is marked destructive so your client can ask you first.
 
 [MCP.md](docs/MCP.md) lists every tool and option, what reaches the model, and how to set up and check each client.
+The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.NSky/protondrive`.
 
 ## Building from source
 

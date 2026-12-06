@@ -3,6 +3,19 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - Unreleased
+
+### Added
+
+- **Listed in the MCP Registry.** The MCP server is published to the
+  [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.NSky/protondrive`, so AI clients that browse
+  the registry can find it and set it up. Each release updates the listing.
+
+### Changed
+
+- **`protondrive mcp` takes `--option=value` too.** Every option with a value also accepts it joined with `=`
+  (`--local-dir=/home/you/ProtonDrive-AI`), the form clients build from the registry's description of the server.
+
 ## [0.4.2] - 2026-12-03
 
 ### Added

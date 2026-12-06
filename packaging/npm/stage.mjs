@@ -9,7 +9,7 @@
 //     npm installs only the one for the machine.
 //
 // <name> is the npm package name, such as @nskylabs/protondrive-cli.
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -91,9 +91,13 @@ function stageMain(name, version, out) {
   copyFileSync(join(here, 'README.md'), join(folder, 'README.md'));
   copyFileSync(join(root, 'LICENSE'), join(folder, 'LICENSE'));
 
+  // The MCP Registry checks that this package names the server it lists (server.json at the repository root).
+  const mcpName = JSON.parse(readFileSync(join(root, 'server.json'), 'utf8')).name;
+
   writeJson(folder, {
     name,
     version,
+    mcpName,
     description: 'Unofficial Proton Drive command-line client: file commands, two-way folder sync and an MCP server',
     keywords: ['proton', 'proton-drive', 'cli', 'sync', 'mcp', 'mcp-server', 'end-to-end-encryption'],
     ...common,
