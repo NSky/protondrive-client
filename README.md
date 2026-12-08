@@ -3,9 +3,15 @@
        alt="protondrive-client: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
 </p>
 
-# protondrive-client
-
+[![Release](https://img.shields.io/github/v/release/NSky/protondrive-client)](https://github.com/NSky/protondrive-client/releases/latest)
+[![Tests](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/github/license/NSky/protondrive-client)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/NSky/protondrive-client/total)](https://github.com/NSky/protondrive-client/releases)
+[![npm](https://img.shields.io/npm/v/@nskylabs/protondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
+[![AUR](https://img.shields.io/aur/version/nsky-protondrive-client-bin)](https://aur.archlinux.org/packages/nsky-protondrive-client-bin)
 [![Proton Drive MCP on mcprush](https://mcprush.com/badge/nsky-proton-drive-mcp/score.svg)](https://mcprush.com/to/nsky-proton-drive-mcp?ref=badge)
+
+# protondrive-client
 
 Command-line client (CLI) for Proton Drive on Linux, Windows and macOS, written in C# on top of the
 [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with two-way synchronization of local folders, background sync and a
