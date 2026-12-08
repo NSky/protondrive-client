@@ -6,9 +6,13 @@
 [![Release](https://img.shields.io/github/v/release/NSky/protondrive-client)](https://github.com/NSky/protondrive-client/releases/latest)
 [![Tests](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/github/license/NSky/protondrive-client)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](#install)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
 [![Downloads](https://img.shields.io/github/downloads/NSky/protondrive-client/total)](https://github.com/NSky/protondrive-client/releases)
 [![npm](https://img.shields.io/npm/v/@nskylabs/protondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
+[![npm downloads](https://img.shields.io/npm/dm/@nskylabs/protondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
 [![AUR](https://img.shields.io/aur/version/nsky-protondrive-client-bin)](https://aur.archlinux.org/packages/nsky-protondrive-client-bin)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.NSky%2Fprotondrive-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.NSky/protondrive)
 [![Proton Drive MCP on mcprush](https://mcprush.com/badge/nsky-proton-drive-mcp/score.svg)](https://mcprush.com/to/nsky-proton-drive-mcp?ref=badge)
 
 # protondrive-client
