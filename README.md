@@ -5,6 +5,8 @@
 
 # protondrive-client
 
+[![Proton Drive MCP on mcprush](https://mcprush.com/badge/nsky-proton-drive-mcp/score.svg)](https://mcprush.com/to/nsky-proton-drive-mcp?ref=badge)
+
 Command-line client (CLI) for Proton Drive on Linux, Windows and macOS, written in C# on top of the
 [Proton Drive SDK](https://github.com/ProtonDriveApps/sdk), with two-way synchronization of local folders, background sync and a
 built-in MCP server for AI assistants.
