@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/NSky/protondrive-client/blob/master/docs/MCP.md",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@nskylabs/protondrive-cli",
-      "version": "0.4.4",
+      "version": "0.4.5",
       "transport": {
         "type": "stdio"
       },
