@@ -12,9 +12,9 @@
 
   <ItemGroup>
     <!-- Referenced directly so the app ships exactly this version (the SDK packages only set a minimum). -->
-    <PackageReference Include="Proton.Cryptography" Version="0.40.2" />
-    <PackageReference Include="Proton.Drive.Sdk" Version="0.34.0" />
-    <PackageReference Include="Proton.Drive.Sdk.Account" Version="0.34.0" />
+    <PackageReference Include="Proton.Cryptography" Version="0.41.0" />
+    <PackageReference Include="Proton.Drive.Sdk" Version="0.35.0" />
+    <PackageReference Include="Proton.Drive.Sdk.Account" Version="0.35.0" />
     <!-- DPAPI, which encrypts the saved session on Windows. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>

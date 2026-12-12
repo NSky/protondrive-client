@@ -3,6 +3,20 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] - Unreleased
+
+### Changed
+
+- **Proton Drive SDK 0.35.0 and Proton cryptography 0.41.0.** Proton now encrypts the keys a Drive client keeps in a
+  cache on disk; protondrive keeps that cache in memory only, as before.
+
+### Fixed
+
+- **A folder created elsewhere at the same moment is reported as such.** When another device creates a folder of the
+  same name between protondrive's check and its own creation, `mkdir` and `upload` now say the folder appeared
+  meanwhile, instead of showing Proton's raw error: the SDK now reports a taken folder name the way it does a taken
+  file name.
+
 ## [0.4.4] - 2026-12-06
 
 ### Changed
