@@ -239,7 +239,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
 
         // The fork does not give the user's name, so the session is opened once to ask, then again under that name.
         var probe = ProtonApiSession.Resume(
-            (SessionId)sessionId, "-", (UserId)userId, accessToken, refreshToken, scopes ?? [],
+            (ProtonSessionId)sessionId, "-", (UserId)userId, accessToken, refreshToken, scopes ?? [],
             isWaitingForSecondFactorCode: false, PasswordMode.Single, accountBaseUrl: null, driveOptions.AppVersion, options);
         if (scopes is null)
         {
@@ -279,7 +279,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
 
         var (currentAccess, currentRefresh) = await probe.TokenCredential.GetTokensAsync(cancellationToken).ConfigureAwait(false);
         var session = ProtonApiSession.Resume(
-            (SessionId)sessionId, username, (UserId)userId, currentAccess, currentRefresh, probe.Scopes,
+            (ProtonSessionId)sessionId, username, (UserId)userId, currentAccess, currentRefresh, probe.Scopes,
             isWaitingForSecondFactorCode: false, passwordMode, accountBaseUrl: null, driveOptions.AppVersion, options);
 
         // Proton encrypts all user keys with the one key password, the same secret a password login derives per key.
@@ -368,7 +368,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
         };
 
         var session = ProtonApiSession.Resume(
-            (SessionId)stored.SessionId,
+            (ProtonSessionId)stored.SessionId,
             stored.Username,
             (UserId)stored.UserId,
             stored.AccessToken,

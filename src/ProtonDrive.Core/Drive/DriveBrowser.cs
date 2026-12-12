@@ -30,12 +30,11 @@ internal sealed class DriveBrowser(ProtonDriveClient client)
     {
         var session = context.Session;
 
-        // The Drive cache is kept separate from the session cache: sharing one repository with a different
-        // value format version would wipe the account key passphrases.
+        // No second-level cache: the Drive client keeps its cache in memory only, apart from the session cache, which
+        // holds the account key passphrases.
         var client = new ProtonDriveClient(
             session.CreateHttpClientFactory(),
             context.AccountClient,
-            cacheRepository: null,
             session.ClientConfiguration.FeatureFlagProvider,
             session.ClientConfiguration.Telemetry);
 
