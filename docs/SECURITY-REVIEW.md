@@ -68,8 +68,9 @@ earlier reviews were fixed in versions 0.2.10 and 0.3.0.
   with mode `0700` (`src/ProtonDrive.Core/PrivateDirectory.cs`).
 - **Encryption at rest.** With systemd 256 or newer a new login is encrypted with `systemd-creds` by default
   (`protondrive session encrypt` turns it on for an existing plain one), bound to your computer and your user, and
-  to the TPM when there is one. If encrypting a new login fails, it is saved as a plain file (mode `0600`) so the
-  login still works; `session status` shows which it is. The session goes to `systemd-creds` on standard
+  to the TPM when there is one. If encrypting a new login fails, the login fails too, rather than being saved as a
+  plain file; run `session decrypt` first if you want to opt into a plain file (mode `0600`) on purpose. The session
+  goes to `systemd-creds` on standard
   input and comes back on standard output. It is never on a command line or in a temporary file. Encryption is
   switched on only after a test decryption matches (`src/ProtonDrive.Core/Auth/SessionProtector.cs`,
   `SessionStore.SetEncrypted`). This protects copies of the file, for example in backups or on another computer.

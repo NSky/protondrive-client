@@ -7,6 +7,7 @@ using NSkyLabs.ProtonDrive.Cli.Service;
 using NSkyLabs.ProtonDrive.Cli.Session;
 using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Cli.Terminal;
+using NSkyLabs.ProtonDrive.Core.Auth;
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Sync;
 using Proton.Sdk.Api;
@@ -284,6 +285,12 @@ try
 catch (NotLoggedInException)
 {
     Console.Error.WriteLine(CliMessages.NotLoggedIn);
+    return 1;
+}
+catch (SessionProtectionException ex)
+{
+    Console.Error.WriteLine($"Error: {ex.Message}");
+    Console.Error.WriteLine($"The login was not saved. Run '{AppInfo.CommandName} session decrypt' first if you want it saved as a plain file instead.");
     return 1;
 }
 catch (ServiceException ex)

@@ -3,6 +3,21 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A first login that systemd-creds (or DPAPI, or the macOS keychain) cannot encrypt now fails instead of being
+  saved as a plain file.** Previously, if the default encryption's own test decryption failed on the very first
+  save, the login was silently written to `session.json` unencrypted and the command still reported success. Run
+  `protondrive session decrypt` first if you want to opt into a plain file on purpose.
+- **A symbolic link planted at a folder download's target path is refused instead of written through.** A leaf file
+  was already checked this way; `download` now refuses the same way if the download folder itself, or a subfolder it
+  would create, already exists as a symbolic link to somewhere else.
+- **`systemd-creds` is now run by an absolute path.** Session encryption on Linux previously started it by bare
+  name, resolved through `PATH`; a writable directory earlier in `PATH` than the real binary could have substituted
+  one that silently defeated encryption.
+
 ## [0.4.5] - 2026-12-11
 
 ### Changed

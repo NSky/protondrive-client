@@ -87,10 +87,17 @@ internal sealed class DpapiProtector : ISessionProtector
 /// file (backups, a stolen disk, a pasted file), not the running account. Decrypting takes about 1.5 seconds,
 /// which is why <see cref="SessionStore"/> decrypts at most once per change of the file. It is the default for new
 /// logins when <c>systemd-creds --version</c> reports systemd 256 or newer; if encrypting still fails then, the
-/// login is saved as a plain file (see <see cref="SessionStore"/>).
+/// login fails too, rather than being saved as a plain file (see <see cref="SessionStore"/>).
 /// </remarks>
 internal sealed class SystemdCredentialProtector : ISessionProtector
 {
+    /// <summary>
+    /// An absolute path, like <see cref="MacKeychain"/>'s: this is the boundary the default Linux encryption relies
+    /// on, so it must not resolve through <c>PATH</c>, where a writable directory earlier in it could substitute a
+    /// different binary that silently defeats encryption.
+    /// </summary>
+    private const string Program = "/usr/bin/systemd-creds";
+
     /// <summary>Embedded in the credential: one encrypted for another purpose is refused.</summary>
     private const string CredentialName = "protondrive-session";
 
@@ -119,7 +126,7 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
 
         try
         {
-            var startInfo = new ProcessStartInfo("systemd-creds", "--version")
+            var startInfo = new ProcessStartInfo(Program, "--version")
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -158,7 +165,7 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
 
     private static byte[] Run(string verb, byte[] input)
     {
-        var startInfo = new ProcessStartInfo("systemd-creds")
+        var startInfo = new ProcessStartInfo(Program)
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

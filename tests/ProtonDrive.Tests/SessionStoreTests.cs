@@ -158,24 +158,26 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
-    public void Where_encryption_is_the_default_but_fails_a_new_login_is_saved_plain()
+    public void Where_encryption_is_the_default_but_fails_the_login_is_not_saved()
     {
         _protector.EncryptsByDefault = true;
         _protector.Fail = true;
         var store = NewStore();
 
-        store.Save(NewSession("refresh-0"));
+        Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-0")));
 
         Assert.False(File.Exists(store.EncryptedFilePath));
-        Assert.False(NewStore().IsEncrypted);
-        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+        Assert.False(File.Exists(store.FilePath));
+        Assert.Null(NewStore().Load());
+        Assert.True(store.IsEncrypted);
 
-        // Only the first save falls back: once encrypted, a failure is an error.
+        // Once encryption actually works, a save succeeds and stays encrypted; a later failure is an error too.
         _protector.Fail = false;
-        Assert.True(store.SetEncrypted(true));
-        _protector.Fail = true;
-        Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-1")));
+        store.Save(NewSession("refresh-1"));
         Assert.True(NewStore().IsEncrypted);
+
+        _protector.Fail = true;
+        Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-2")));
     }
 
     [Theory]

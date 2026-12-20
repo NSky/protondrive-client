@@ -166,6 +166,37 @@ public sealed class DownloadServiceTests : IDisposable
         Assert.False(File.Exists(Path.Join(Out, "Note")));
     }
 
+    // ---- Symbolic links planted between planning and executing ----
+
+    [Fact]
+    public async Task A_symbolic_link_at_the_download_folder_itself_is_refused()
+    {
+        var plan = await Plan("/single.txt", Out);
+
+        var elsewhere = Path.Join(_temp, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Directory.CreateSymbolicLink(Out, elsewhere);
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+        Assert.Equal(DownloadRefusal.LocalNameTaken, error.Refusal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_symbolic_link_planted_as_a_subfolder_is_refused()
+    {
+        var plan = await Plan("/Docs", Out);
+
+        Directory.CreateDirectory(Out);
+        var elsewhere = Path.Join(_temp, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Directory.CreateSymbolicLink(Path.Join(Out, "Sub"), elsewhere);
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+        Assert.Equal(DownloadRefusal.LocalNameTaken, error.Refusal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
     [Fact]
     public async Task The_whole_drive_can_be_downloaded_from_the_root()
     {

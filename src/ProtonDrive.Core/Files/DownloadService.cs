@@ -91,7 +91,10 @@ internal sealed record DownloadResult(IReadOnlyList<DownloadFileResult> Files)
 /// <para>Nothing local is ever overwritten. A file goes into the folder (created if missing) and is refused if its
 /// name is taken. A folder's contents go only into an empty or new folder.</para>
 /// <para>Remote names cannot escape the folder: they are turned into safe local names (<see cref="LocalNames"/>), each
-/// path is checked to be inside it, and names that end up the same get " (2)", " (3)" and so on.</para>
+/// path is checked to be inside it, and names that end up the same get " (2)", " (3)" and so on. A symbolic link
+/// planted at a path a folder download would use, including the download folder itself, is refused rather than
+/// written through (<see cref="CreateRealDirectory"/>; leaf files are checked the same way in
+/// <see cref="PlanSingleFile"/> and <see cref="DownloadFileAsync"/>).</para>
 /// <para>Each file is written as <c>*.protondrive-part</c> and renamed when complete, never over an existing file, so an
 /// interrupted download never leaves a truncated file; the part file is removed on failure. Proton Docs and Sheets
 /// have no content and are skipped.</para>
@@ -164,11 +167,11 @@ internal sealed class DownloadService(IDownloadDrive drive)
     /// <summary>Creates the folders, then downloads the files several at once. The results are in the plan's order.</summary>
     public async Task<DownloadResult> ExecuteAsync(DownloadPlan plan, IDownloadObserver observer, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(plan.LocalFolder);
+        CreateRealDirectory(plan.LocalFolder);
         foreach (var folder in plan.FoldersToCreate)
         {
             LocalNames.EnsureInside(plan.LocalFolder, folder);
-            Directory.CreateDirectory(folder);
+            CreateRealDirectory(folder);
         }
 
         var results = new DownloadFileResult[plan.Files.Count];
@@ -287,6 +290,22 @@ internal sealed class DownloadService(IDownloadDrive drive)
         var path = Path.Combine(parent.LocalPath, localName);
         LocalNames.EnsureInside(localFolder, path);
         return path;
+    }
+
+    /// <summary>
+    /// Creates <paramref name="path"/> as a directory, refusing if a symbolic link was planted there beforehand: a
+    /// plain <see cref="Directory.CreateDirectory(string)"/> treats an existing link to elsewhere as already-there
+    /// and writes would follow it outside the download folder, the same risk <see cref="PlanSingleFile"/> already
+    /// checks for a leaf file.
+    /// </summary>
+    private static void CreateRealDirectory(string path)
+    {
+        if (new DirectoryInfo(path).LinkTarget is not null)
+        {
+            throw new DownloadTargetException(DownloadRefusal.LocalNameTaken, path, $"{path} is a symbolic link, not a plain folder; refusing to write through it.");
+        }
+
+        Directory.CreateDirectory(path);
     }
 
     internal static string MakeUnique(string name, HashSet<string> used)

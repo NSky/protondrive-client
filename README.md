@@ -513,7 +513,8 @@ or run `security unlock-keychain`. A login saved as a plain file by an older ver
 
 **On Linux**, with systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
 default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
-encrypting fails, the login is saved as a plain file instead. A login saved as a plain file before (by an older
+encrypting fails, the login fails too, rather than being saved as a plain file: run `protondrive session decrypt`
+first if you want to opt into a plain file on purpose. A login saved as a plain file before (by an older
 version, or on an older systemd) stays plain until you run `protondrive session encrypt`. A copy of
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,

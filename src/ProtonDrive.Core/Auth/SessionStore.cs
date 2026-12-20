@@ -21,8 +21,8 @@ namespace NSkyLabs.ProtonDrive.Core.Auth;
 /// <c>session.json</c> is removed. Logging out leaves it empty rather than deleting it, so the next login is
 /// encrypted too. Where encryption is the default, the plain file is the setting the other way round: logging out
 /// or turning encryption off leaves an empty <c>session.json</c>, and only with neither file is the default used.
-/// A new login that the default would encrypt is saved plain if encrypting it fails (systemd-creds is installed but
-/// cannot encrypt for this user, say): the login still works, and the plain file is then the setting.
+/// A new login that the default would encrypt fails instead if encrypting it fails (systemd-creds is installed but
+/// cannot encrypt for this user, say): run <c>session decrypt</c> first to save it as a plain file on purpose.
 /// Decrypting with systemd-creds is slow (about 1.5 seconds), so the decrypted contents are kept in memory and reused
 /// while the encrypted file is unchanged (compared by hash: every encryption gives different bytes).
 /// </para>
@@ -209,27 +209,13 @@ internal sealed class SessionStore(string directory, ISessionProtector? protecto
             return;
         }
 
-        byte[] ciphertext;
-        if (File.Exists(EncryptedFilePath))
+        var ciphertext = _protector.Protect(plaintext);
+        if (!File.Exists(EncryptedFilePath) && !_protector.Unprotect(ciphertext).AsSpan().SequenceEqual(plaintext))
         {
-            ciphertext = _protector.Protect(plaintext);
-        }
-        else
-        {
-            // The first login encrypted by default: check that it decrypts, and keep it plain if encryption fails.
-            try
-            {
-                ciphertext = _protector.Protect(plaintext);
-                if (!_protector.Unprotect(ciphertext).AsSpan().SequenceEqual(plaintext))
-                {
-                    throw new SessionProtectionException("The encrypted session did not decrypt to the same contents.");
-                }
-            }
-            catch (SessionProtectionException)
-            {
-                WriteAtomically(FilePath, plaintext);
-                return;
-            }
+            // The first login encrypted by default: check that it decrypts before trusting it. A failure here (or
+            // from Protect above) is left to propagate rather than silently saved as a plain file -- run
+            // 'session decrypt' first to opt into a plain file on purpose.
+            throw new SessionProtectionException("The encrypted session did not decrypt to the same contents.");
         }
 
         WriteAtomically(EncryptedFilePath, ciphertext);
