@@ -3,17 +3,10 @@
        alt="protondrive-client: command-line client for Proton Drive, with two-way folder sync and an MCP server for AI assistants">
 </p>
 
-[![Release](https://img.shields.io/github/v/release/NSky/protondrive-client)](https://github.com/NSky/protondrive-client/releases/latest)
-[![Tests](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/NSky/protondrive-client/actions/workflows/tests.yml)
-[![License: MIT](https://img.shields.io/github/license/NSky/protondrive-client)](LICENSE)
+[![Tests](https://github.com/georgenicoll/protondrive-client/actions/workflows/tests.yml/badge.svg)](https://github.com/georgenicoll/protondrive-client/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/github/license/georgenicoll/protondrive-client)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](#install)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
-[![Downloads](https://img.shields.io/github/downloads/NSky/protondrive-client/total)](https://github.com/NSky/protondrive-client/releases)
-[![npm](https://img.shields.io/npm/v/@nskylabs/protondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
-[![npm downloads](https://img.shields.io/npm/dm/@nskylabs/protondrive-cli)](https://www.npmjs.com/package/@nskylabs/protondrive-cli)
-[![AUR](https://img.shields.io/aur/version/nsky-protondrive-client-bin)](https://aur.archlinux.org/packages/nsky-protondrive-client-bin)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.NSky%2Fprotondrive-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.NSky/protondrive)
-[![Proton Drive MCP on mcprush](https://mcprush.com/badge/nsky-proton-drive-mcp/score.svg)](https://mcprush.com/to/nsky-proton-drive-mcp?ref=badge)
 
 # protondrive-client
 
@@ -81,83 +74,32 @@ built-in MCP server for AI assistants.
 
 ## Install
 
-Releases: [releases page](https://github.com/NSky/protondrive-client/releases), with `SHA256SUMS` to check the
-downloads. Each is one self-contained program for x64 or arm64; nothing else is needed.
+This fork does not publish its own prebuilt packages, releases, npm package or AUR package. The upstream
+project's releases page, `@nskylabs` npm package and `nsky-protondrive-client-bin` AUR package are **NSky's own
+builds, not this fork** — installing from any of them gives you upstream's code, not the fixes in this repository.
+Build this fork from source instead; see [Building from source](#building-from-source) below.
 
 ### On Linux
 
-A package is recommended: it includes the systemd units for [background sync](#running-it-in-the-background).
-Pick the one for your distribution.
-
-**Debian, Ubuntu, Linux Mint:** download the `.deb` from the releases page (`_arm64.deb` for arm64), then
-
 ```bash
-sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb
+make                  # as your user, with the prerequisites in docs/BUILDING.md
+sudo make install     # PREFIX=/usr/local by default; installs the systemd units too
 ```
 
-**Fedora, RHEL, openSUSE:** download the `.rpm` (`.aarch64.rpm` for arm64), then
+This gives you the `protondrive` command and the systemd units needed for
+[background sync](#running-it-in-the-background).
 
-```bash
-sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm     # openSUSE: sudo zypper install ./...
-```
+### On Windows and macOS
 
-**Arch Linux:** from the AUR
-
-```bash
-yay -S nsky-protondrive-client-bin
-```
-
-**Other distributions:** the release archive
-
-```bash
-tar -xzf protondrive-0.4.2-linux-x64.tar.gz     # or -linux-arm64
-sudo protondrive-0.4.2-linux-x64/install.sh     # into /usr/local; --prefix /usr also works
-```
-
-### On Windows and macOS (Linux too, but not recommended)
-
-#### With npm:
-
-Needs [Node.js](https://nodejs.org) 18 or newer, only to start the program. Not recommended on Linux:
-it brings no systemd units, so background sync does not work there; use a package above.
-
-```bash
-npm install -g @nskylabs/protondrive-cli     # update: npm update -g @nskylabs/protondrive-cli
-```
-
-#### Or from the release archive if you don't want Node.js and npm:
-
-Download the archive for your platform from the [releases page](https://github.com/NSky/protondrive-client/releases).
-On Windows, in PowerShell, unpack it into your programs folder and add that to your `PATH`:
-
-```powershell
-Expand-Archive protondrive-0.4.2-win-x64.zip $env:TEMP\protondrive -Force                 # or -win-arm64.zip
-Move-Item $env:TEMP\protondrive\protondrive-0.4.2-win-x64 $env:LOCALAPPDATA\Programs\protondrive
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\protondrive", 'User')
-```
-
-Then open a new terminal. On macOS (`-osx-arm64` for Apple Silicon, `-osx-x64` for Intel):
-
-```bash
-tar -xzf protondrive-0.4.2-osx-arm64.tar.gz
-xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64          # macOS blocks unsigned downloads until this
-mkdir -p ~/Applications && mv protondrive-0.4.2-osx-arm64 ~/Applications/protondrive
-sudo mkdir -p /usr/local/bin && sudo ln -sf ~/Applications/protondrive/protondrive /usr/local/bin/protondrive
-```
-
-Then go on to [Quick start](#quick-start). To build it yourself, see [Building from source](#building-from-source).
+Cross-build the archive from Linux and unpack it on the target machine; see
+[Building from source](#building-from-source) and [BUILDING.md](docs/BUILDING.md) for the `make portable` command
+and target platforms.
 
 ### Install details
 
-**npm and a Linux package together:** both put the command in `/usr/bin/protondrive` when npm installs into `/usr`
-(Arch, Fedora), so they clash. To have both, install npm packages in your home folder, without sudo
-(`npm config set prefix ~/.local`).
-
-**Windows and macOS archives** are not signed by a publisher: Windows SmartScreen warns on first run ("More info",
-then "Run anyway"), and macOS needs the `xattr` command above. The npm install needs neither.
-
-**On Linux**, protondrive-client is installed system-wide, so every user on the machine can use it. Each user then signs in
-and chooses folders on their own: logins, settings and sync state stay in each user's home folder.
+**On Linux**, `sudo make install` installs protondrive-client system-wide, so every user on the machine can use it.
+Each user then signs in and chooses folders on their own: logins, settings and sync state stay in each user's
+home folder.
 
 ## Quick start
 
@@ -332,21 +274,24 @@ Each of these only takes power away:
   items to the Proton Drive trash, and is marked destructive so your client can ask you first.
 
 [MCP.md](docs/MCP.md) lists every tool and option, what reaches the model, and how to set up and check each client.
-The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as
-`io.github.NSky/protondrive`.
+
+> [!NOTE]
+> Upstream lists its own build in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+> `io.github.NSky/protondrive`. This fork does not publish there, so point your client at a locally built
+> `protondrive` binary (see [Add it to your AI tool](#add-it-to-your-ai-tool)), not at that registry entry.
 
 ## Building from source
 
-On Linux, with the prerequisites in [BUILDING.md](docs/BUILDING.md) (the .NET 10 SDK, and a GitHub token for the
-Proton packages):
+With the prerequisites in [BUILDING.md](docs/BUILDING.md) (the .NET 10 SDK, and a GitHub token for the Proton
+packages):
 
 ```bash
-make                  # as your user
+make                  # as your user; self-contained build for your computer's architecture
 sudo make install     # PREFIX=/usr/local by default; DESTDIR is supported for packaging
 ```
 
-[BUILDING.md](docs/BUILDING.md) has the rest: the Proton packages, Windows and macOS builds, releases, and the
-projects.
+[BUILDING.md](docs/BUILDING.md) has the rest: the Proton packages, `make portable` for Windows and macOS builds,
+making releases, and the projects.
 
 ## Commands
 
@@ -376,57 +321,21 @@ and each command's rules (what is checked first, exit codes) are in [COMMANDS.md
 
 Each user's logins, settings and synced folders are kept: there is nothing to set up again.
 
-**On Linux**, install the new version the way you installed the old one. Background sync restarts on the new
-version by itself once no synchronization pass is running.
+**On Linux**, pull the latest commits and rebuild. Background sync restarts on the new version by itself once no
+synchronization pass is running.
 
 ```bash
-sudo apt install ./nsky-protondrive-client_0.4.2-1_amd64.deb     # Debian, Ubuntu, Linux Mint
+git pull
+make
+sudo make install
 ```
 
-```bash
-sudo dnf install ./nsky-protondrive-client-0.4.2-1.x86_64.rpm    # Fedora, RHEL (openSUSE: sudo zypper install ./...)
-```
+On Windows and macOS, stop background sync first (Windows does not let a running program be replaced), rebuild
+with `make portable`, replace the installed copy, then turn background sync back on. See
+[Building from source](#building-from-source) and [BUILDING.md](docs/BUILDING.md).
 
-```bash
-yay -S nsky-protondrive-client-bin                               # Arch Linux, or yay -Syu with everything else
-```
-
-```bash
-sudo protondrive-0.4.2-linux-x64/install.sh                      # release archive, from the new unpacked folder
-```
-
-**On Windows**, stop background sync first: Windows does not let a running program be replaced.
-
-```powershell
-protondrive service disable                   # if background sync is on
-npm update -g @nskylabs/protondrive-cli       # with npm
-protondrive service enable                    # turn background sync on again
-```
-
-With the release archive, between those two `service` commands:
-
-```powershell
-Expand-Archive protondrive-0.4.2-win-x64.zip $env:TEMP\protondrive -Force
-Copy-Item $env:TEMP\protondrive\protondrive-0.4.2-win-x64\* $env:LOCALAPPDATA\Programs\protondrive -Recurse -Force
-```
-
-**On macOS**, update, then restart background sync on the new version:
-
-```bash
-npm update -g @nskylabs/protondrive-cli       # with npm
-protondrive service enable                    # if background sync is on
-```
-
-With the release archive, instead of `npm update`:
-
-```bash
-tar -xzf protondrive-0.4.2-osx-arm64.tar.gz
-xattr -dr com.apple.quarantine protondrive-0.4.2-osx-arm64
-rm -rf ~/Applications/protondrive && mv protondrive-0.4.2-osx-arm64 ~/Applications/protondrive
-```
-
-If `service status` then reports "Operation not permitted", give the new version Full Disk Access again (see
-[Running it in the background](#running-it-in-the-background)).
+If `service status` then reports "Operation not permitted" on macOS, give the new version Full Disk Access again
+(see [Running it in the background](#running-it-in-the-background)).
 
 ## Uninstall
 
@@ -437,42 +346,7 @@ protondrive service disable     # if background sync was enabled
 protondrive logout              # ends the session on Proton's servers and deletes the saved login
 ```
 
-Then remove the program the way it was installed, with one of these:
-
-**Debian, Ubuntu, Linux Mint** (`.deb` package)
-
-```bash
-sudo apt remove nsky-protondrive-client
-```
-
-**Fedora, RHEL, openSUSE** (`.rpm` package)
-
-```bash
-sudo dnf remove nsky-protondrive-client       # openSUSE: sudo zypper remove nsky-protondrive-client
-```
-
-**Arch Linux** (AUR)
-
-```bash
-yay -R nsky-protondrive-client-bin            # or: sudo pacman -R nsky-protondrive-client-bin
-```
-
-**Linux release archive**, from its unpacked folder
-
-```bash
-sudo ./install.sh --uninstall
-```
-
-**npm**, on any platform
-
-```bash
-npm uninstall -g @nskylabs/protondrive-cli
-```
-
-**Windows or macOS release archive**: delete the program's folder (`%LOCALAPPDATA%\Programs\protondrive`, or
-`~/Applications/protondrive` and the link `/usr/local/bin/protondrive`), and on Windows take it out of your `PATH`.
-
-**Built from source**, from the source folder
+Then remove the program, from the source folder it was built in:
 
 ```bash
 sudo make uninstall
