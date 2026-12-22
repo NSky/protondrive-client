@@ -60,4 +60,10 @@ public enum DownloadRefusal
 
     /// <summary>The single file's local name is taken: nothing is ever overwritten.</summary>
     LocalNameTaken,
+
+    /// <summary>
+    /// The local folder, or a folder the download would create, changed between planning and writing: the folder now
+    /// leads somewhere else (a symbolic link was put in its place), or something appeared where a new folder was to go.
+    /// </summary>
+    LocalFolderChanged,
 }

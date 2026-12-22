@@ -40,9 +40,22 @@ public sealed class ProtonDriveAccount
     public bool HasSavedLogin => _store.Load() is not null;
 
     /// <summary>Signs in, asking <paramref name="prompter"/> for the password, a 2FA code and the mailbox password as needed.</summary>
-    public Task<ProtonDriveSession> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
+    /// <remarks>
+    /// Without an <see cref="ILoginStorageConsent"/>, a login that cannot be saved encrypted as planned does not go
+    /// ahead; the overload that takes one asks it instead.
+    /// </remarks>
+    public Task<ProtonDriveSession> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken) =>
+        LoginAsync(prompter, username, consent: null, cancellationToken);
+
+    /// <summary>
+    /// Signs in, asking <paramref name="prompter"/> for the password, a 2FA code and the mailbox password as needed,
+    /// and, first, <paramref name="consent"/> how to save the login if it cannot be saved encrypted as planned.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The login cannot be saved as allowed. Checked before signing in; if
+    /// saving still fails afterwards, the new session is ended on the server.</exception>
+    public Task<ProtonDriveSession> LoginAsync(ILoginPrompter prompter, string? username, ILoginStorageConsent? consent, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
-        return new ProtonDriveSession(await _auth.LoginAsync(prompter, username, cancellationToken).ConfigureAwait(false));
+        return new ProtonDriveSession(await _auth.LoginAsync(prompter, username, consent, cancellationToken).ConfigureAwait(false));
     });
 
     /// <summary>
@@ -50,9 +63,18 @@ public sealed class ProtonDriveAccount
     /// <paramref name="showSignInUrl"/> gets the address to open (on this or another device); the task then waits, up
     /// to 10 minutes, until the user has signed in there, and throws <see cref="TimeoutException"/> after that.
     /// </summary>
-    public Task<ProtonDriveSession> LoginInBrowserAsync(Action<Uri> showSignInUrl, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
+    public Task<ProtonDriveSession> LoginInBrowserAsync(Action<Uri> showSignInUrl, CancellationToken cancellationToken) =>
+        LoginInBrowserAsync(showSignInUrl, consent: null, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="LoginInBrowserAsync(Action{Uri}, CancellationToken)"/>, asking <paramref name="consent"/> first
+    /// how to save the login if it cannot be saved encrypted as planned.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The login cannot be saved as allowed. Checked before the sign-in
+    /// address is shown; if saving still fails afterwards, the new session is ended on the server.</exception>
+    public Task<ProtonDriveSession> LoginInBrowserAsync(Action<Uri> showSignInUrl, ILoginStorageConsent? consent, CancellationToken cancellationToken) => ApiErrors.Translate(async () =>
     {
-        return new ProtonDriveSession(await _auth.LoginInBrowserAsync(showSignInUrl, cancellationToken).ConfigureAwait(false));
+        return new ProtonDriveSession(await _auth.LoginInBrowserAsync(showSignInUrl, consent, cancellationToken).ConfigureAwait(false));
     });
 
     /// <summary>Opens the saved login. Throws <see cref="NotLoggedInException"/> when there is none.</summary>

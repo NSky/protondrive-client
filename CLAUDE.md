@@ -73,7 +73,7 @@ The libraries take their folders and identity from `ProtonDriveOptions` (Core): 
 `sync.json`), the state folder (sync databases, attention summaries), the Proton app version and the user agent.
 `ProtonDriveOptions.ForUser(folderName, appVersion, userAgent)` gives an app the usual per-user folders (XDG on
 Linux, `%LOCALAPPDATA%` on Windows, never the roaming `%APPDATA%`, and `~/Library/Application Support` on macOS).
-The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+ (a new login falls back to plain if encrypting fails),
+The saved session is encrypted by `SessionProtectors.ForThisOS()`: systemd-creds on Linux by default with systemd 256+, run only from `SystemdCredentialProtector.TrustedFolders` or a path the user accepted (`systemd-creds.path`). Before a login signs in, `SessionStore.PrepareNewLogin` round-trips test data and asks the app's `ILoginStorageConsent` (accept a systemd-creds found elsewhere; use a plain file when encrypting fails); with no consent, or a no, the login does not start. `SaveNewLogin` then saves as decided, and `AuthService` ends the server session if that still fails,
 DPAPI on Windows by default, AES-GCM under a key in the login keychain on macOS by default (`KeychainProtector`,
 through `/usr/bin/security`) (`ISessionProtector.EncryptsByDefault`). The CLI builds with `InvariantGlobalization`
 only for Linux; `LocalNameRules` falls back to a cautious key when `string.Normalize` does nothing in that mode.

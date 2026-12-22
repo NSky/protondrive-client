@@ -10,7 +10,7 @@ Every command in detail. The [README](../README.md) has the short list, and the 
 | `login [-u <name>]`, `login --browser` | Sign in; password, 2FA code and mailbox password are prompted. With `--browser` (`-b`) you sign in on Proton's page in a browser instead, on this or another device, and no password passes through protondrive; it waits up to 10 minutes |
 | `whoami` | Show the signed-in account and check that the keys unlock |
 | `logout` | End the session on the server and delete the local session |
-| `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+), Windows DPAPI or a key in the macOS keychain (both the default for new logins), or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required) |
+| `session status`, `session encrypt`, `session decrypt [-y]` | Show how the saved login is stored; encrypt it with systemd-creds (the default for new logins with systemd 256+), Windows DPAPI or a key in the macOS keychain (both the default for new logins), or store it as a plain file again. `decrypt` shows a warning in red and asks first (`-y`/`--yes` does not; without a terminal it is required). On Linux, `encrypt` also asks whether to use a `systemd-creds` found only outside the system folders, and remembers a yes |
 | `ls [path]` | List one level of a folder in My files (default: the root) |
 | `info <remote-path>...` | Show everything Proton Drive knows about a file or folder (also: `stat`) |
 | `download <remote-path> <local-folder> [--no-progress]` | Download a file or a folder |
@@ -95,6 +95,9 @@ Also `get`.
   file that fails in a resumable way is retried up to 3 times.
 - Proton Docs and Sheets are skipped: they have no file content to download.
 - Names that are not valid on the local system get `_` in place of the invalid characters.
+- `<local-folder>` may be a symbolic link. If it is replaced or changed to lead elsewhere while the download is
+  being planned, or something appears where a new subfolder is to be created, the download stops before writing
+  there.
 - Exit code 1 if any file failed, 130 if cancelled with Ctrl+C.
 
 ## upload

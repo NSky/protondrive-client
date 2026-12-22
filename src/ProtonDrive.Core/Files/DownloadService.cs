@@ -58,6 +58,12 @@ internal sealed class DownloadPlan
 {
     public required string LocalFolder { get; init; }
 
+    /// <summary>
+    /// Where <see cref="LocalFolder"/> led when planning, links followed, or null if it did not exist; writing is
+    /// refused if it leads elsewhere by then.
+    /// </summary>
+    public required string? LocalFolderTarget { get; init; }
+
     /// <summary>Local folders to create, parents first (empty remote folders included).</summary>
     public List<string> FoldersToCreate { get; } = [];
 
@@ -92,6 +98,10 @@ internal sealed record DownloadResult(IReadOnlyList<DownloadFileResult> Files)
 /// name is taken. A folder's contents go only into an empty or new folder.</para>
 /// <para>Remote names cannot escape the folder: they are turned into safe local names (<see cref="LocalNames"/>), each
 /// path is checked to be inside it, and names that end up the same get " (2)", " (3)" and so on.</para>
+/// <para>Nothing is written through a symbolic link put in place after planning. The local folder may be a link the
+/// user chose (macOS's <c>/tmp</c>, a folder on another disk), but it must lead where it led when planning; and every
+/// folder the plan creates must still be missing, since a folder download only goes into an empty or new folder.
+/// Single files are checked the same way (<see cref="PlanSingleFile"/>, <see cref="DownloadFileAsync"/>).</para>
 /// <para>Each file is written as <c>*.protondrive-part</c> and renamed when complete, never over an existing file, so an
 /// interrupted download never leaves a truncated file; the part file is removed on failure. Proton Docs and Sheets
 /// have no content and are skipped.</para>
@@ -164,10 +174,26 @@ internal sealed class DownloadService(IDownloadDrive drive)
     /// <summary>Creates the folders, then downloads the files several at once. The results are in the plan's order.</summary>
     public async Task<DownloadResult> ExecuteAsync(DownloadPlan plan, IDownloadObserver observer, CancellationToken cancellationToken)
     {
+        // Refused if it now leads somewhere else: a link put in place of a real folder, a link changed, or a link
+        // where nothing was. A folder that appeared, or disappeared, as a plain folder is fine.
+        var target = FolderTarget(plan.LocalFolder);
+        if (target is not null && target != plan.LocalFolderTarget
+            && (plan.LocalFolderTarget is not null || new DirectoryInfo(plan.LocalFolder).LinkTarget is not null))
+        {
+            throw new DownloadTargetException(DownloadRefusal.LocalFolderChanged, plan.LocalFolder, $"{plan.LocalFolder} changed since the download was planned: it now leads to {target}.");
+        }
+
         Directory.CreateDirectory(plan.LocalFolder);
         foreach (var folder in plan.FoldersToCreate)
         {
             LocalNames.EnsureInside(plan.LocalFolder, folder);
+
+            // Planned into an empty or new folder, so anything here now, a symbolic link above all, appeared since.
+            if (Path.Exists(folder) || new DirectoryInfo(folder).LinkTarget is not null)
+            {
+                throw new DownloadTargetException(DownloadRefusal.LocalFolderChanged, folder, $"{folder} appeared since the download was planned.");
+            }
+
             Directory.CreateDirectory(folder);
         }
 
@@ -220,14 +246,14 @@ internal sealed class DownloadService(IDownloadDrive drive)
             throw new DownloadTargetException(DownloadRefusal.LocalNameTaken, destination, $"{destination} already exists.");
         }
 
-        var plan = new DownloadPlan { LocalFolder = localFolder };
+        var plan = new DownloadPlan { LocalFolder = localFolder, LocalFolderTarget = FolderTarget(localFolder) };
         plan.Files.Add(new FileToDownload(file, remotePath.ToString(), destination));
         return plan;
     }
 
     private async Task<DownloadPlan> PlanFolderAsync(FolderNode root, RemotePath remotePath, string localFolder, CancellationToken cancellationToken)
     {
-        var plan = new DownloadPlan { LocalFolder = localFolder };
+        var plan = new DownloadPlan { LocalFolder = localFolder, LocalFolderTarget = FolderTarget(localFolder) };
 
         // Level by level, with the details of each level fetched in large batches (see RemoteTreeWalker).
         using var activity = Activity.Begin($"Listing {remotePath} on Proton Drive", "items");
@@ -278,6 +304,29 @@ internal sealed class DownloadService(IDownloadDrive drive)
         plan.FoldersToCreate.Sort(StringComparer.Ordinal);
         plan.Skipped.Sort(StringComparer.Ordinal);
         return plan;
+    }
+
+    /// <summary>
+    /// Where <paramref name="folder"/> leads, symbolic links (and Windows junctions) in its last part followed to the
+    /// end; null if nothing is there.
+    /// </summary>
+    private static string? FolderTarget(string folder)
+    {
+        var info = new DirectoryInfo(folder);
+        if (info.LinkTarget is not null)
+        {
+            try
+            {
+                return Directory.ResolveLinkTarget(folder, returnFinalTarget: true)?.FullName ?? info.LinkTarget;
+            }
+            catch (IOException)
+            {
+                // A loop of links: compare what the link itself says.
+                return info.LinkTarget;
+            }
+        }
+
+        return info.Exists ? info.FullName : null;
     }
 
     /// <summary>A local path for a remote name inside the parent's local folder: safe, inside the download folder, and unique.</summary>

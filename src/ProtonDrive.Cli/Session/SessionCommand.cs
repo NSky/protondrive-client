@@ -31,6 +31,11 @@ internal static class SessionCommand
         {
             case "status":
                 Console.WriteLine(Describe(store));
+                if (store.IsEncrypted && store.UntrustedEncryptionProgram is { } untrusted)
+                {
+                    Console.WriteLine($"systemd-creds was found only at {TerminalOutput.Name(untrusted)}, outside the system folders: '{AppInfo.CommandName} session encrypt' asks whether to use it.");
+                }
+
                 return 0;
 
             case "encrypt":
@@ -38,6 +43,15 @@ internal static class SessionCommand
                 {
                     Console.Error.WriteLine("Encrypting the session is only available on Linux (systemd-creds), Windows and macOS.");
                     return 1;
+                }
+
+                if (store.UntrustedEncryptionProgram is { } program)
+                {
+                    var accepted = AcceptProgram(store, program, confirmation ?? Confirmation.Terminal);
+                    if (accepted != 0 || store.HasSavedSession && store.IsEncrypted)
+                    {
+                        return accepted;
+                    }
                 }
 
                 Console.WriteLine(store.SetEncrypted(true)
@@ -53,6 +67,34 @@ internal static class SessionCommand
                 Console.Error.WriteLine(Usage);
                 return 2;
         }
+    }
+
+    /// <summary>
+    /// Asks whether to trust a systemd-creds found only outside the system folders, and remembers a yes. Nothing is
+    /// run or changed on a no.
+    /// </summary>
+    private static int AcceptProgram(SessionStore store, string program, Confirmation confirmation)
+    {
+        if (!confirmation.CanAsk)
+        {
+            Console.Error.WriteLine($"systemd-creds was found only at {program}, outside the system folders. Not asking without a terminal: run this in one to accept it.");
+            return 2;
+        }
+
+        Console.Error.WriteLine(Ansi.Danger(LoginStorageConsent.ProgramWarning(program)));
+        if (!Confirmation.IsYes(confirmation.Ask("Use it to encrypt your login? [y/N] ")))
+        {
+            Console.Error.WriteLine("Nothing changed.");
+            return 1;
+        }
+
+        store.AcceptEncryptionProgram(program);
+        if (store.HasSavedSession && store.IsEncrypted)
+        {
+            Console.WriteLine($"systemd-creds at {program} is now trusted; the session stays encrypted with it.");
+        }
+
+        return 0;
     }
 
     /// <summary>

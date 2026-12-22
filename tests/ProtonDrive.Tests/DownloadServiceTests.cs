@@ -228,6 +228,102 @@ public sealed class DownloadServiceTests : IDisposable
         Assert.True(File.Exists(Path.Join(Out, "a_b (2).txt")));
     }
 
+    // ---- Symbolic links and folders put in place after planning ----
+
+    [Fact]
+    public async Task A_download_folder_that_is_a_link_on_purpose_is_used()
+    {
+        var elsewhere = Directory.CreateDirectory(Path.Join(_temp, "elsewhere")).FullName;
+        Directory.CreateSymbolicLink(Out, elsewhere);
+
+        var (_, result) = await Download("/Docs", Out);
+
+        Assert.Equal(2, result.Succeeded);
+        Assert.Equal("inner", File.ReadAllText(Path.Join(elsewhere, "Sub", "inner.txt")));
+    }
+
+    [Fact]
+    public async Task A_link_put_where_the_new_download_folder_goes_is_refused()
+    {
+        var plan = await Plan("/single.txt", Out);
+        var elsewhere = Directory.CreateDirectory(Path.Join(_temp, "elsewhere")).FullName;
+        Directory.CreateSymbolicLink(Out, elsewhere);
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+
+        Assert.Equal((DownloadRefusal.LocalFolderChanged, Out), (error.Refusal, error.Path));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_link_put_in_place_of_the_download_folder_is_refused()
+    {
+        Directory.CreateDirectory(Out);
+        var plan = await Plan("/single.txt", Out);
+        Directory.Delete(Out);
+        var elsewhere = Directory.CreateDirectory(Path.Join(_temp, "elsewhere")).FullName;
+        Directory.CreateSymbolicLink(Out, elsewhere);
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+
+        Assert.Equal(DownloadRefusal.LocalFolderChanged, error.Refusal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_download_folder_link_that_now_leads_elsewhere_is_refused()
+    {
+        var first = Directory.CreateDirectory(Path.Join(_temp, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Join(_temp, "second")).FullName;
+        Directory.CreateSymbolicLink(Out, first);
+        var plan = await Plan("/single.txt", Out);
+        Directory.Delete(Out);
+        Directory.CreateSymbolicLink(Out, second);
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+
+        Assert.Equal(DownloadRefusal.LocalFolderChanged, error.Refusal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(second));
+    }
+
+    [Fact]
+    public async Task A_download_folder_removed_since_planning_is_created_again()
+    {
+        Directory.CreateDirectory(Out);
+        var plan = await Plan("/single.txt", Out);
+        Directory.Delete(Out);
+
+        var result = await Service.ExecuteAsync(plan, new Observer(), CancellationToken.None);
+
+        Assert.Equal(1, result.Succeeded);
+        Assert.Equal("single", File.ReadAllText(Path.Join(Out, "single.txt")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Anything_put_where_a_new_subfolder_goes_is_refused(bool link)
+    {
+        var plan = await Plan("/Docs", Out);
+        Directory.CreateDirectory(Out);
+        var elsewhere = Directory.CreateDirectory(Path.Join(_temp, "elsewhere")).FullName;
+        var sub = Path.Join(Out, "Sub");
+        if (link)
+        {
+            Directory.CreateSymbolicLink(sub, elsewhere);
+        }
+        else
+        {
+            Directory.CreateDirectory(sub);
+        }
+
+        var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.ExecuteAsync(plan, new Observer(), CancellationToken.None));
+
+        Assert.Equal((DownloadRefusal.LocalFolderChanged, sub), (error.Refusal, error.Path));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        Assert.False(File.Exists(Path.Join(Out, "report.txt")));
+    }
+
     // ---- Interrupted and failed downloads ----
 
     [Fact]

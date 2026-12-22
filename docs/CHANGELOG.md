@@ -3,6 +3,30 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.6] - Unreleased
+
+### Security
+
+- **A login that cannot be encrypted is saved as a plain file only if you say so.** Before, a new login that the
+  default encryption (systemd-creds, DPAPI or the macOS keychain) could not encrypt was saved as a plain file without a
+  word. Now `login` checks that encrypting works before it signs in, says why if it does not, and asks. If you say no,
+  or there is no terminal to ask on, it does not sign in.
+- **`systemd-creds` runs only from the system folders.** protondrive used to start it by name through `PATH`, where a
+  program of that name in an earlier folder would have seen your login. Now it runs it only from `/usr/bin`, `/bin` or
+  `/run/current-system/sw/bin`. One found only elsewhere is not run until you accept it after a warning, at `login`
+  or with `session encrypt`; a yes is remembered, and a no at login saves the login as a plain file.
+- **`download` no longer writes through a folder link put in place after planning.** A folder download checked each
+  file, but not the folders: a symbolic link put in place of a subfolder, or of the download folder, between listing
+  the files and writing them was followed. Now the download stops before writing there. A download folder that is a
+  link you chose, such as `/tmp` on macOS, still works, as long as it leads where it did when the download started.
+
+All three were reported by George Nicoll.
+
+### Changed
+
+- **`service disable` no longer suggests turning off linger.** The note read as if background sync would start again
+  after logging out; it only says that background sync is disabled now.
+
 ## [0.4.5] - 2026-12-11
 
 ### Changed

@@ -158,24 +158,176 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
-    public void Where_encryption_is_the_default_but_fails_a_new_login_is_saved_plain()
+    public void Before_signing_in_encrypting_is_tried_on_test_data()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+        var consent = new FakeConsent();
+
+        Assert.Equal(NewLoginStorage.Encrypted, store.PrepareNewLogin(consent));
+
+        Assert.Equal(1, _protector.Encryptions);
+        Assert.Equal(1, _protector.Decryptions);
+        Assert.Empty(consent.PlainReasons);
+        Assert.False(File.Exists(store.FilePath));
+        Assert.False(File.Exists(store.EncryptedFilePath));
+
+        store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Encrypted);
+        Assert.DoesNotContain("refresh-0", File.ReadAllText(store.EncryptedFilePath));
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+    }
+
+    [Fact]
+    public void Where_logins_are_saved_plain_nothing_is_tried_or_asked()
+    {
+        var store = NewStore();
+
+        Assert.Equal(NewLoginStorage.Plain, store.PrepareNewLogin(new FakeConsent()));
+
+        Assert.Equal(0, _protector.Encryptions);
+    }
+
+    [Fact]
+    public void When_encrypting_does_not_work_a_plain_file_is_used_if_the_user_allows_it()
     {
         _protector.EncryptsByDefault = true;
         _protector.Fail = true;
         var store = NewStore();
+        var consent = new FakeConsent { AllowPlain = true };
 
-        store.Save(NewSession("refresh-0"));
+        Assert.Equal(NewLoginStorage.Plain, store.PrepareNewLogin(consent));
+        store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Plain);
+
+        Assert.Equal(["encryption failed"], consent.PlainReasons);
+        Assert.False(File.Exists(store.EncryptedFilePath));
+        Assert.False(NewStore().IsEncrypted);
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+    }
+
+    [Fact]
+    public void When_encrypting_does_not_work_and_the_user_refuses_a_plain_file_the_login_does_not_start()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.Fail = true;
+        var consent = new FakeConsent { AllowPlain = false };
+
+        Assert.Throws<SessionProtectionException>(() => NewStore().PrepareNewLogin(consent));
+
+        Assert.Single(consent.PlainReasons);
+    }
+
+    [Fact]
+    public void Without_anyone_to_ask_a_login_that_cannot_be_encrypted_does_not_start()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.Fail = true;
+
+        Assert.Throws<SessionProtectionException>(() => NewStore().PrepareNewLogin(consent: null));
+    }
+
+    [Fact]
+    public void Test_data_that_does_not_decrypt_again_counts_as_not_working()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.Garble = true;
+        var consent = new FakeConsent { AllowPlain = false };
+
+        var error = Assert.Throws<SessionProtectionException>(() => NewStore().PrepareNewLogin(consent));
+
+        Assert.Equal("Test data did not decrypt to the same contents.", error.Message);
+        Assert.Equal([error.Message], consent.PlainReasons);
+    }
+
+    [Fact]
+    public void Encryption_turned_on_by_the_user_is_checked_too_and_a_plain_file_turns_it_off()
+    {
+        var store = NewStore();
+        Assert.True(store.SetEncrypted(true));
+        _protector.Fail = true;
+
+        Assert.Equal(NewLoginStorage.Plain, store.PrepareNewLogin(new FakeConsent { AllowPlain = true }));
+        store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Plain);
 
         Assert.False(File.Exists(store.EncryptedFilePath));
         Assert.False(NewStore().IsEncrypted);
         Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+    }
 
-        // Only the first save falls back: once encrypted, a failure is an error.
-        _protector.Fail = false;
-        Assert.True(store.SetEncrypted(true));
+    [Fact]
+    public void An_accepted_encryption_program_is_then_tried_on_test_data()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.UntrustedProgram = "/home/user/bin/systemd-creds";
+        var store = NewStore();
+        Assert.True(store.IsEncrypted);
+        var consent = new FakeConsent { AcceptProgram = true };
+
+        Assert.Equal(NewLoginStorage.Encrypted, store.PrepareNewLogin(consent));
+
+        Assert.Equal(["/home/user/bin/systemd-creds"], consent.ProgramsAsked);
+        Assert.Equal("/home/user/bin/systemd-creds", _protector.Accepted);
+        Assert.Equal(1, _protector.Encryptions);
+        Assert.Empty(consent.PlainReasons);
+    }
+
+    [Fact]
+    public void A_refused_encryption_program_means_a_plain_file_and_is_never_run()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.UntrustedProgram = "/home/user/bin/systemd-creds";
+        var store = NewStore();
+        var consent = new FakeConsent { AcceptProgram = false };
+
+        Assert.Equal(NewLoginStorage.Plain, store.PrepareNewLogin(consent));
+        store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Plain);
+
+        Assert.Single(consent.ProgramsAsked);
+        Assert.Empty(consent.PlainReasons);
+        Assert.Null(_protector.Accepted);
+        Assert.Equal(0, _protector.Encryptions);
+        Assert.False(NewStore().IsEncrypted);
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
+    }
+
+    [Fact]
+    public void Without_anyone_to_ask_an_untrusted_encryption_program_stops_the_login()
+    {
+        _protector.EncryptsByDefault = true;
+        _protector.UntrustedProgram = "/home/user/bin/systemd-creds";
+
+        var error = Assert.Throws<SessionProtectionException>(() => NewStore().PrepareNewLogin(consent: null));
+
+        Assert.Equal("/home/user/bin/systemd-creds", error.UntrustedProgram);
+        Assert.Equal(0, _protector.Encryptions);
+    }
+
+    [Fact]
+    public void Encrypting_that_fails_after_signing_in_saves_nothing()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+        Assert.Equal(NewLoginStorage.Encrypted, store.PrepareNewLogin(consent: null));
         _protector.Fail = true;
+
+        Assert.Throws<SessionProtectionException>(() => store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Encrypted));
+
+        Assert.False(File.Exists(store.FilePath));
+        Assert.False(File.Exists(store.EncryptedFilePath));
+    }
+
+    [Fact]
+    public void Once_encrypted_a_failed_save_is_an_error()
+    {
+        _protector.EncryptsByDefault = true;
+        var store = NewStore();
+        store.SaveNewLogin(NewSession("refresh-0"), NewLoginStorage.Encrypted);
+
+        _protector.Fail = true;
+
         Assert.Throws<SessionProtectionException>(() => store.Save(NewSession("refresh-1")));
         Assert.True(NewStore().IsEncrypted);
+        _protector.Fail = false;
+        Assert.Equal("refresh-0", NewStore().Load()!.RefreshToken);
     }
 
     [Theory]
@@ -219,7 +371,14 @@ public sealed class SessionStoreTests : IDisposable
         Assert.True(NewStore().IsEncrypted);
     }
 
-    public static bool SystemdCredsIsTheDefault => SystemdCredentialProtector.Instance.EncryptsByDefault;
+    public static bool SystemdCredsIsTheDefault
+    {
+        get
+        {
+            var protector = new SystemdCredentialProtector(Path.Join(Path.GetTempPath(), "protondrive-no-config"));
+            return protector.Locate() is { Trusted: true } && protector.EncryptsByDefault;
+        }
+    }
 
     [Fact(Skip = "needs systemd-creds from systemd 256 or newer", SkipUnless = nameof(SystemdCredsIsTheDefault))]
     public void With_systemd_256_or_newer_the_session_is_encrypted_with_systemd_creds_by_default()
@@ -273,17 +432,38 @@ public sealed class SessionStoreTests : IDisposable
 
         public bool Fail { get; set; }
 
+        /// <summary>Decrypting gives something else than was encrypted.</summary>
+        public bool Garble { get; set; }
+
         public bool EncryptsByDefault { get; set; }
+
+        public string? UntrustedProgram { get; set; }
+
+        public string? Accepted { get; private set; }
+
+        public int Encryptions { get; private set; }
 
         public int Decryptions { get; private set; }
 
+        public void AcceptProgram(string path)
+        {
+            Accepted = path;
+            UntrustedProgram = null;
+        }
+
         public byte[] Protect(byte[] plaintext)
         {
+            if (UntrustedProgram is not null)
+            {
+                throw new SessionProtectionException("untrusted") { UntrustedProgram = UntrustedProgram };
+            }
+
             if (Fail)
             {
                 throw new SessionProtectionException("encryption failed");
             }
 
+            Encryptions++;
             return [.. Magic, .. RandomNumberGenerator.GetBytes(8), .. plaintext.Select(b => (byte)(b ^ 0x5A))];
         }
 
@@ -291,7 +471,31 @@ public sealed class SessionStoreTests : IDisposable
         {
             Decryptions++;
             Assert.True(ciphertext.AsSpan(0, 4).SequenceEqual(Magic));
-            return [.. ciphertext.Skip(12).Select(b => (byte)(b ^ 0x5A))];
+            return Garble ? [1, 2, 3] : [.. ciphertext.Skip(12).Select(b => (byte)(b ^ 0x5A))];
+        }
+    }
+
+    /// <summary>Answers the login storage questions as set, and records them.</summary>
+    private sealed class FakeConsent : ILoginStorageConsent
+    {
+        public bool AcceptProgram { get; init; }
+
+        public bool AllowPlain { get; init; }
+
+        public List<string> ProgramsAsked { get; } = [];
+
+        public List<string> PlainReasons { get; } = [];
+
+        public bool AcceptEncryptionProgram(string path)
+        {
+            ProgramsAsked.Add(path);
+            return AcceptProgram;
+        }
+
+        public bool AllowUnencryptedLogin(string reason)
+        {
+            PlainReasons.Add(reason);
+            return AllowPlain;
         }
     }
 }

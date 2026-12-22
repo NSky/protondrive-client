@@ -41,6 +41,27 @@ public interface ILoginPrompter
     void ShowError(string message);
 }
 
+/// <summary>
+/// Asks the user, before signing in, how to save the login when it cannot be saved encrypted as planned. Implemented
+/// by the front end; without one, nothing is asked and such a login does not go ahead.
+/// </summary>
+public interface ILoginStorageConsent
+{
+    /// <summary>
+    /// The program that encrypts the saved login (<c>systemd-creds</c> on Linux) was found only at
+    /// <paramref name="path"/>, outside the system folders it is trusted in: a program there could read the login.
+    /// True to use it, now and later (it is remembered); false to save the login as a plain file instead.
+    /// Nothing is run from <paramref name="path"/> before a yes.
+    /// </summary>
+    bool AcceptEncryptionProgram(string path);
+
+    /// <summary>
+    /// Encrypting the login does not work, for <paramref name="reason"/> (test data was tried before signing in).
+    /// True to save it as a plain file readable only by the user; false to not sign in.
+    /// </summary>
+    bool AllowUnencryptedLogin(string reason);
+}
+
 /// <summary>Signs in, resumes and ends the Proton session saved in <paramref name="store"/>.</summary>
 internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOptions)
 {
@@ -48,8 +69,10 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
 
     private const int MaxSecondFactorAttempts = 3;
 
-    public async Task<AuthenticatedContext> LoginAsync(ILoginPrompter prompter, string? username, CancellationToken cancellationToken)
+    public async Task<AuthenticatedContext> LoginAsync(ILoginPrompter prompter, string? username, ILoginStorageConsent? consent, CancellationToken cancellationToken)
     {
+        // Before anything is asked or signed in: a login that cannot be saved as the user wants does not start.
+        var storage = store.PrepareNewLogin(consent);
         username ??= prompter.ReadUsername();
         var password = prompter.ReadPassword();
 
@@ -110,7 +133,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
                 KeyPassphrases = cache.CapturedPassphrases.ToDictionary(x => x.Key, x => Convert.ToBase64String(x.Value)),
             };
 
-            store.Save(stored);
+            await SaveNewLoginAsync(session, stored, storage).ConfigureAwait(false);
             AttachPersistence(session, stored);
 
             return new AuthenticatedContext(session, accountClient, stored, driveOptions, refreshStatus);
@@ -126,8 +149,11 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
     /// then waits (up to <see cref="BrowserLogin.MaxWait"/>) until the user has signed in there. No password passes
     /// through this process.
     /// </summary>
-    public async Task<AuthenticatedContext> LoginInBrowserAsync(Action<Uri> showSignInUrl, CancellationToken cancellationToken)
+    public async Task<AuthenticatedContext> LoginInBrowserAsync(Action<Uri> showSignInUrl, ILoginStorageConsent? consent, CancellationToken cancellationToken)
     {
+        // Before the sign-in address is shown: a login that cannot be saved as the user wants does not start.
+        var storage = store.PrepareNewLogin(consent);
+
         var trace = HttpTrace.For(driveOptions);
         using var http = new HttpClient(new TracingHandler(trace) { InnerHandler = new HttpClientHandler() })
         {
@@ -194,7 +220,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
             }
 
             signedIn = true;
-            return await OpenForkedSessionAsync(sessionId, userId, accessToken, refreshToken, scopes, keyPassword, cancellationToken)
+            return await OpenForkedSessionAsync(sessionId, userId, accessToken, refreshToken, scopes, keyPassword, storage, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -228,6 +254,7 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
         string refreshToken,
         IReadOnlyList<string>? scopes,
         byte[] keyPassword,
+        NewLoginStorage storage,
         CancellationToken cancellationToken)
     {
         var refreshStatus = new TokenRefreshStatus();
@@ -305,10 +332,36 @@ internal sealed class AuthService(SessionStore store, ProtonDriveOptions driveOp
             KeyPassphrases = passphrases,
         };
 
-        store.Save(stored);
+        await SaveNewLoginAsync(session, stored, storage).ConfigureAwait(false);
         AttachPersistence(session, stored);
 
         return new AuthenticatedContext(session, accountClient, stored, driveOptions, refreshStatus);
+    }
+
+    /// <summary>
+    /// Saves a login that just succeeded, as decided before signing in (see <see cref="SessionStore.PrepareNewLogin"/>).
+    /// If encrypting fails after all, its new session is ended on the server: nothing could resume it, so it would
+    /// only stay signed in there.
+    /// </summary>
+    private async Task SaveNewLoginAsync(ProtonApiSession session, StoredSession stored, NewLoginStorage storage)
+    {
+        try
+        {
+            store.SaveNewLogin(stored, storage);
+        }
+        catch (SessionProtectionException)
+        {
+            try
+            {
+                await session.EndAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is ProtonApiException or HttpRequestException)
+            {
+                // The login fails either way; the server ends an unused session itself in time.
+            }
+
+            throw;
+        }
     }
 
     private static readonly Uri ApiBaseUrl = new("https://drive-api.proton.me/");
