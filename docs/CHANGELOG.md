@@ -15,8 +15,12 @@ All notable changes to protondrive-client are listed here, newest first. The for
   program of that name in an earlier folder would have seen your login. Now it runs it only from `/usr/bin`, `/bin` or
   `/run/current-system/sw/bin`. One found only elsewhere is not run until you accept it after a warning, at `login`
   or with `session encrypt`; a yes is remembered, and a no at login saves the login as a plain file.
+- **`download` no longer writes through a folder link put in place after planning.** A folder download checked each
+  file, but not the folders: a symbolic link put in place of a subfolder, or of the download folder, between listing
+  the files and writing them was followed. Now the download stops before writing there. A download folder that is a
+  link you chose, such as `/tmp` on macOS, still works, as long as it leads where it did when the download started.
 
-Both were reported by George Nicoll.
+All three were reported by George Nicoll.
 
 ### Changed
 

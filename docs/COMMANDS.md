@@ -95,6 +95,9 @@ Also `get`.
   file that fails in a resumable way is retried up to 3 times.
 - Proton Docs and Sheets are skipped: they have no file content to download.
 - Names that are not valid on the local system get `_` in place of the invalid characters.
+- `<local-folder>` may be a symbolic link. If it is replaced or changed to lead elsewhere while the download is
+  being planned, or something appears where a new subfolder is to be created, the download stops before writing
+  there.
 - Exit code 1 if any file failed, 130 if cancelled with Ctrl+C.
 
 ## upload

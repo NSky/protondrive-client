@@ -158,7 +158,11 @@ earlier reviews were fixed in versions 0.2.10 and 0.3.0.
   (`src/ProtonDrive.Core/Text/VisibleText.cs`, used by `src/ProtonDrive.Sync/SyncAttention.cs`).
 - **Downloads never write through a link.** The partial file a download is written to is always created new,
   which fails rather than follows a symbolic link. A leftover file or link at that name is removed first, which
-  removes the link, not what it points to (`src/ProtonDrive.Core/IO/PartialFile.cs`).
+  removes the link, not what it points to (`src/ProtonDrive.Core/IO/PartialFile.cs`). Folders are checked between
+  planning and writing too: the download folder may be a link you chose, but it must lead where it led when the
+  download was planned, and each folder a folder download creates must still be missing. A symbolic link (or
+  anything else) put in place meanwhile stops the download before anything is written through it
+  (`DownloadService.ExecuteAsync`).
 - **Sync state is private.** The state databases are in `~/.local/state/protondrive/sync/`, a folder only you can
   open. They contain decrypted file and folder names (not file contents). Every query passes its values as
   parameters (`src/ProtonDrive.Sync/State/SyncStateStore.cs`).
