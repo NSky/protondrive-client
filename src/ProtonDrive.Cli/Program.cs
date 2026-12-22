@@ -7,6 +7,7 @@ using NSkyLabs.ProtonDrive.Cli.Service;
 using NSkyLabs.ProtonDrive.Cli.Session;
 using NSkyLabs.ProtonDrive.Cli.Sync;
 using NSkyLabs.ProtonDrive.Cli.Terminal;
+using NSkyLabs.ProtonDrive.Core.Auth;
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Sync;
 using Proton.Sdk.Api;
@@ -67,9 +68,24 @@ try
                 return 2;
             }
 
-            var context = browser
-                ? (await account.LoginInBrowserAsync(ShowSignInUrl, cts.Token)).Context
-                : (await account.LoginAsync(new ConsoleLoginPrompter(), username, cts.Token)).Context;
+            // Asked before signing in. Without a terminal nothing can be asked: a login that cannot be saved encrypted as
+            // planned does not go ahead.
+            var confirmation = Confirmation.Terminal;
+            var consent = new LoginStorageConsent(confirmation);
+            var askable = confirmation.CanAsk ? consent : null;
+            AuthenticatedContext context;
+            try
+            {
+                context = browser
+                    ? (await account.LoginInBrowserAsync(ShowSignInUrl, askable, cts.Token)).Context
+                    : (await account.LoginAsync(new ConsoleLoginPrompter(), username, askable, cts.Token)).Context;
+            }
+            catch (SessionProtectionException ex)
+            {
+                Console.Error.WriteLine(LoginStorageConsent.DescribeNotSaved(ex, consent.DeclinedPlainFile));
+                return 1;
+            }
+
             var address = await context.AccountClient.GetCurrentUserDefaultAddressAsync(cts.Token);
             Console.WriteLine($"Logged in as {context.Session.Username} <{address.EmailAddress}>.");
             return 0;
@@ -312,6 +328,12 @@ catch (ProtonApiException ex)
 {
     // From the commands that still use the SDK directly (info, whoami, sync).
     Console.Error.WriteLine(DescribeApiError(ApiErrors.From(ex)));
+    return 1;
+}
+catch (SessionProtectionException ex) when (ex.UntrustedProgram is not null)
+{
+    Console.Error.WriteLine($"Error: {ex.Message}");
+    Console.Error.WriteLine($"Run '{AppInfo.CommandName} session encrypt' to review it and accept it.");
     return 1;
 }
 catch (OperationCanceledException)

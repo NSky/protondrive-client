@@ -7,7 +7,14 @@ using System.Text;
 namespace NSkyLabs.ProtonDrive.Core.Auth;
 
 /// <summary>The session could not be encrypted or decrypted.</summary>
-internal sealed class SessionProtectionException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+internal sealed class SessionProtectionException(string message, Exception? inner = null) : InvalidOperationException(message, inner)
+{
+    /// <summary>
+    /// Set when the program that encrypts the session was found only outside the folders it is trusted in, and the
+    /// user has not accepted it (see <see cref="ISessionProtector.UntrustedProgram"/>): it was not run.
+    /// </summary>
+    public string? UntrustedProgram { get; init; }
+}
 
 /// <summary>Encrypts the saved session at rest (see <see cref="SessionStore"/>).</summary>
 internal interface ISessionProtector
@@ -19,6 +26,16 @@ internal interface ISessionProtector
     /// </summary>
     bool EncryptsByDefault => false;
 
+    /// <summary>
+    /// The program this protector would run, when it was found only outside the folders it is trusted in and the user
+    /// has not accepted it yet; otherwise null. It is not run until <see cref="AcceptProgram"/>: until then
+    /// <see cref="Protect"/> and <see cref="Unprotect"/> throw a <see cref="SessionProtectionException"/> naming it.
+    /// </summary>
+    string? UntrustedProgram => null;
+
+    /// <summary>Trusts <paramref name="path"/> from now on, also in later processes (the user accepted it).</summary>
+    void AcceptProgram(string path) => throw new NotSupportedException("This session encryption runs no program that needs accepting.");
+
     byte[] Protect(byte[] plaintext);
 
     byte[] Unprotect(byte[] ciphertext);
@@ -27,10 +44,11 @@ internal interface ISessionProtector
 /// <summary>The session encryption of this OS.</summary>
 internal static class SessionProtectors
 {
-    public static ISessionProtector ForThisOS() =>
+    /// <param name="configDirectory">Where the session is kept; on Linux, also where an accepted systemd-creds is remembered.</param>
+    public static ISessionProtector ForThisOS(string configDirectory) =>
         OperatingSystem.IsWindows() ? DpapiProtector.Instance
         : OperatingSystem.IsMacOS() ? KeychainProtector.Instance
-        : SystemdCredentialProtector.Instance;
+        : new SystemdCredentialProtector(configDirectory);
 }
 
 /// <summary>
@@ -86,11 +104,27 @@ internal sealed class DpapiProtector : ISessionProtector
 /// reboot. Other programs running as the same user can still ask systemd to decrypt it: this protects copies of the
 /// file (backups, a stolen disk, a pasted file), not the running account. Decrypting takes about 1.5 seconds,
 /// which is why <see cref="SessionStore"/> decrypts at most once per change of the file. It is the default for new
-/// logins when <c>systemd-creds --version</c> reports systemd 256 or newer; if encrypting still fails then, the
-/// login is saved as a plain file (see <see cref="SessionStore"/>).
+/// logins when <c>systemd-creds --version</c> reports systemd 256 or newer; if encrypting a new login fails then, the
+/// user is asked whether to save it as a plain file (see <see cref="SessionStore.SaveNewLogin"/>).
+/// <para>
+/// It runs <c>systemd-creds</c> from one of the <see cref="TrustedFolders"/>, never by bare name: a program of that
+/// name earlier in <c>PATH</c> would otherwise see the session in clear. Found only elsewhere in <c>PATH</c> (a
+/// home-made build, a Nix profile), it is <see cref="UntrustedProgram"/> and is not run, not even for
+/// <c>--version</c>, until the user accepts it; the accepted path is remembered in <c>systemd-creds.path</c> next to
+/// the session, so the background sync, whose <c>PATH</c> differs, uses the same program.
+/// </para>
 /// </remarks>
-internal sealed class SystemdCredentialProtector : ISessionProtector
+internal sealed class SystemdCredentialProtector(string configDirectory, IReadOnlyList<string>? trustedFolders = null, string? pathVariable = null)
+    : ISessionProtector
 {
+    /// <summary>
+    /// Folders only root can write to, where distributions install systemd-creds: <c>/usr/bin</c> (and <c>/bin</c>,
+    /// on systems that still keep it apart), and NixOS's system profile.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TrustedFolders = ["/usr/bin", "/bin", "/run/current-system/sw/bin"];
+
+    private const string ProgramName = "systemd-creds";
+
     /// <summary>Embedded in the credential: one encrypted for another purpose is refused.</summary>
     private const string CredentialName = "protondrive-session";
 
@@ -99,18 +133,124 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
     /// <summary>The first systemd release whose <c>systemd-creds</c> has <c>--user</c>.</summary>
     private const int MinimumSystemdVersion = 256;
 
-    private readonly Lazy<bool> _available = new(IsAvailable);
+    private readonly IReadOnlyList<string> _trustedFolders = trustedFolders ?? TrustedFolders;
+    private readonly object _gate = new();
+    private ProgramLocation? _location;
+    private bool? _available;
 
-    public static SystemdCredentialProtector Instance { get; } = new();
+    /// <summary>Where the path of a systemd-creds the user accepted is kept.</summary>
+    public string AcceptedProgramFile { get; } = Path.Combine(configDirectory, "systemd-creds.path");
 
-    /// <summary>Checked once per process, and only when neither session file exists (a new login).</summary>
-    public bool EncryptsByDefault => _available.Value;
+    /// <summary>
+    /// Checked once per process, and only when neither session file exists (a new login). A systemd-creds found only
+    /// outside the trusted folders counts as the default, so that a new login asks whether to accept it; its version
+    /// is checked once it is accepted.
+    /// </summary>
+    public bool EncryptsByDefault
+    {
+        get
+        {
+            var location = Locate();
+            if (location is null || !OperatingSystem.IsLinux())
+            {
+                return false;
+            }
+
+            if (!location.Value.Trusted)
+            {
+                return true;
+            }
+
+            lock (_gate)
+            {
+                return _available ??= IsAvailable(location.Value.Path);
+            }
+        }
+    }
+
+    public string? UntrustedProgram => Locate() is { Trusted: false } location ? location.Path : null;
+
+    public void AcceptProgram(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
+        {
+            throw new SessionProtectionException($"{path} is not a program that can be accepted.");
+        }
+
+        PrivateDirectory.Ensure(configDirectory);
+        PrivateFile.WriteAtomically(AcceptedProgramFile, Encoding.UTF8.GetBytes(path + "\n"));
+        lock (_gate)
+        {
+            _location = new ProgramLocation(path, Trusted: true);
+            _available = null;
+        }
+    }
 
     public byte[] Protect(byte[] plaintext) => Run("encrypt", plaintext);
 
     public byte[] Unprotect(byte[] ciphertext) => Run("decrypt", ciphertext);
 
-    private static bool IsAvailable()
+    /// <summary>Where systemd-creds is, and whether it may be run; null when it is nowhere. Looked up once.</summary>
+    internal ProgramLocation? Locate()
+    {
+        lock (_gate)
+        {
+            return _location ??= Find(_trustedFolders, ReadAcceptedProgram(), pathVariable ?? Environment.GetEnvironmentVariable("PATH"));
+        }
+    }
+
+    /// <summary>
+    /// The first systemd-creds in <paramref name="trustedFolders"/>; else <paramref name="accepted"/>, if it still
+    /// exists; else the first in <paramref name="pathVariable"/>, untrusted.
+    /// </summary>
+    internal static ProgramLocation? Find(IReadOnlyList<string> trustedFolders, string? accepted, string? pathVariable)
+    {
+        foreach (var folder in trustedFolders)
+        {
+            var candidate = Path.Join(folder, ProgramName);
+            if (File.Exists(candidate))
+            {
+                return new ProgramLocation(candidate, Trusted: true);
+            }
+        }
+
+        if (accepted is not null && File.Exists(accepted))
+        {
+            return new ProgramLocation(accepted, Trusted: true);
+        }
+
+        foreach (var folder in (pathVariable ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            // A relative entry ("." or "bin") depends on the current folder: never a place to run this from.
+            if (!Path.IsPathFullyQualified(folder))
+            {
+                continue;
+            }
+
+            var candidate = Path.Join(folder, ProgramName);
+            if (File.Exists(candidate))
+            {
+                return new ProgramLocation(candidate, Trusted: false);
+            }
+        }
+
+        return null;
+    }
+
+    private string? ReadAcceptedProgram()
+    {
+        try
+        {
+            var path = File.ReadAllText(AcceptedProgramFile).Trim();
+            return Path.IsPathFullyQualified(path) ? path : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsAvailable(string program)
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -119,7 +259,7 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
 
         try
         {
-            var startInfo = new ProcessStartInfo("systemd-creds", "--version")
+            var startInfo = new ProcessStartInfo(program, "--version")
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -156,9 +296,19 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
             : 0;
     }
 
-    private static byte[] Run(string verb, byte[] input)
+    private byte[] Run(string verb, byte[] input)
     {
-        var startInfo = new ProcessStartInfo("systemd-creds")
+        var location = Locate() ?? throw new SessionProtectionException("systemd-creds was not found; encrypting the session needs systemd 256 or newer.");
+        if (!location.Trusted)
+        {
+            throw new SessionProtectionException(
+                $"systemd-creds was found only at {location.Path}, outside the folders it is trusted in ({string.Join(", ", _trustedFolders)}), and has not been accepted.")
+            {
+                UntrustedProgram = location.Path,
+            };
+        }
+
+        var startInfo = new ProcessStartInfo(location.Path)
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -178,7 +328,7 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
         }
         catch (Win32Exception ex)
         {
-            throw new SessionProtectionException("systemd-creds was not found; encrypting the session needs systemd 256 or newer.", ex);
+            throw new SessionProtectionException($"{location.Path} could not be started: {ex.Message}", ex);
         }
 
         using (process)
@@ -215,3 +365,6 @@ internal sealed class SystemdCredentialProtector : ISessionProtector
         }
     }
 }
+
+/// <summary>Where a program is, and whether it may be run without asking.</summary>
+internal readonly record struct ProgramLocation(string Path, bool Trusted);

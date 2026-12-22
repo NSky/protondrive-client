@@ -38,6 +38,7 @@ public sealed class PublicApiTests
             "NSkyLabs.ProtonDrive.TransferredFile",
             "NSkyLabs.ProtonDrive.Core.ProtonDriveOptions",
             "NSkyLabs.ProtonDrive.Core.Auth.ILoginPrompter",
+            "NSkyLabs.ProtonDrive.Core.Auth.ILoginStorageConsent",
             "NSkyLabs.ProtonDrive.Core.Auth.NotLoggedInException",
             "NSkyLabs.ProtonDrive.Core.Diagnostics.Activity",
             "NSkyLabs.ProtonDrive.Core.Diagnostics.ActivityStep",

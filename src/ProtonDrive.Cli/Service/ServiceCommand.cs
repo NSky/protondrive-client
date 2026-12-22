@@ -145,12 +145,6 @@ internal static class ServiceCommand
         Run("systemctl", "--user", "disable", "--now", WatchUnit);
         Run("systemctl", "--user", "disable", "--now", TimerUnit);
         Console.WriteLine("Background sync disabled.");
-
-        if (IsLingerEnabled())
-        {
-            Console.WriteLine("Your systemd user services still keep running after logout (linger). If nothing else needs that, turn it off with: loginctl disable-linger");
-        }
-
         return 0;
     }
 

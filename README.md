@@ -512,14 +512,20 @@ or run `security unlock-keychain`. A login saved as a plain file by an older ver
 `protondrive session encrypt`. `protondrive session status` shows how yours is stored.
 
 **On Linux**, with systemd 256 or newer, a new login is saved encrypted with `systemd-creds` by
-default, using a key held by the system, and by the TPM when the computer has one, and bound to your user. If
-encrypting fails, the login is saved as a plain file instead. A login saved as a plain file before (by an older
+default, using a key held by the system, and by the TPM when the computer has one, and bound to your user.
+protondrive runs `systemd-creds` only from the system folders (`/usr/bin`, `/bin`, or `/run/current-system/sw/bin`
+on NixOS). If it is found only elsewhere in your `PATH`, protondrive shows a warning and asks whether to use it; it
+remembers a yes, and a no saves the login as a plain file. A login saved as a plain file before (by an older
 version, or on an older systemd) stays plain until you run `protondrive session encrypt`. A copy of
 `session.cred` cannot be decrypted on another computer or by another user. Background sync keeps working, also
 after logging out and after a reboot, because no desktop keyring is involved. Decrypting takes about 1.5 seconds,
 so with encryption on every command starts that much later (the watch service only at startup). Logging out and in
 again keeps it encrypted. `protondrive session decrypt` turns it off, also for later logins, after a warning and a
 y/N question (`--yes` skips them), and `protondrive session status` shows which it is.
+
+Before it signs in, `protondrive login` checks that encrypting works by encrypting and decrypting test data. If it
+does not (for example, the macOS keychain is locked over SSH), it says why and asks whether to save the login as a
+plain file. If you say no, or there is no terminal to ask on, it does not sign in.
 
 Encryption, on every platform, protects copies of the file, not your running account: programs running as you
 can still decrypt it, as they could read the plain file. If the key changes (a new TPM or motherboard, a reinstalled

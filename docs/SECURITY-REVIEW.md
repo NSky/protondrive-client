@@ -64,12 +64,17 @@ earlier reviews were fixed in versions 0.2.10 and 0.3.0.
 - **Readable only by you.** The file is written to a new temporary file created with mode `0600`. Creating it fails
   if anything already exists at that path, so a planted symbolic link cannot redirect the write. The temporary file
   is then renamed over the old one, so a crash never leaves a half-written session
-  (`src/ProtonDrive.Core/Auth/SessionStore.cs`, `WriteAtomically`). New configuration and state folders are created
+  (`src/ProtonDrive.Core/PrivateFile.cs`, `WriteAtomically`). New configuration and state folders are created
   with mode `0700` (`src/ProtonDrive.Core/PrivateDirectory.cs`).
 - **Encryption at rest.** With systemd 256 or newer a new login is encrypted with `systemd-creds` by default
   (`protondrive session encrypt` turns it on for an existing plain one), bound to your computer and your user, and
-  to the TPM when there is one. If encrypting a new login fails, it is saved as a plain file (mode `0600`) so the
-  login still works; `session status` shows which it is. The session goes to `systemd-creds` on standard
+  to the TPM when there is one. Before signing in, on any platform, `login` encrypts and decrypts test data. If that
+  fails, it asks whether to save the login as a plain file (mode `0600`), and without a yes it does not sign in
+  (`SessionStore.PrepareNewLogin`). If saving still fails after signing in, nothing is saved and the new session is
+  ended on the server (`AuthService.SaveNewLoginAsync`). `session status` shows which it is. `systemd-creds` is run by its full path from
+  `/usr/bin`, `/bin` or `/run/current-system/sw/bin` only, never by name through `PATH`. One found only elsewhere in
+  `PATH` is not run, not even for its version, until you accept it after a warning; the accepted path is kept in
+  `systemd-creds.path` (mode `0600`) next to the session. The session goes to `systemd-creds` on standard
   input and comes back on standard output. It is never on a command line or in a temporary file. Encryption is
   switched on only after a test decryption matches (`src/ProtonDrive.Core/Auth/SessionProtector.cs`,
   `SessionStore.SetEncrypted`). This protects copies of the file, for example in backups or on another computer.
@@ -199,7 +204,7 @@ the background:
 
 | Where | Programs |
 | --- | --- |
-| Linux | `systemctl`, `loginctl`, `systemd-creds`, `notify-send` (or `gdbus`), `xdg-open` |
+| Linux | `systemctl`, `loginctl`, `notify-send` (or `gdbus`), `xdg-open`, and `systemd-creds` from the system folders only (above) |
 | Windows | `schtasks.exe` and `conhost.exe` from the Windows system folder, and the browser through the shell |
 | macOS | `/bin/launchctl`, `/usr/bin/osascript`, `/usr/bin/open`, `/usr/bin/security` |
 
