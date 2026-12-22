@@ -3,7 +3,7 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.4.6] - Unreleased
+## [0.4.6] - 2026-12-21
 
 ### Security
 
@@ -407,6 +407,7 @@ All three were reported by George Nicoll.
 - **Faster folder creation** in `upload` and when a sync creates remote folders: folders are created one level at a
   time, with up to 8 created at once, about four times faster in testing.
 
+[0.4.6]: https://github.com/NSky/protondrive-client/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/NSky/protondrive-client/compare/v0.4.4...v0.4.5
 [0.4.0]: https://github.com/NSky/protondrive-client/compare/v0.3.0...v0.4.0
 [0.2.13]: https://github.com/NSky/protondrive-client/compare/v0.2.12...v0.2.13
