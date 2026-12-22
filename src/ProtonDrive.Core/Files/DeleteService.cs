@@ -1,6 +1,7 @@
 using NSkyLabs.ProtonDrive.Core.Diagnostics;
 using NSkyLabs.ProtonDrive.Core.Drive;
 using Proton.Drive.Sdk.Nodes;
+using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
@@ -10,10 +11,10 @@ internal interface IDeleteDrive
     /// <summary>Like <see cref="DriveBrowser.ResolveAsync"/>: the node, and the folders walked through (root to parent).</summary>
     Task<Node> ResolveAsync(RemotePath path, List<Node> ancestors, CancellationToken cancellationToken);
 
-    IAsyncEnumerable<NodeActionResult> TrashNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken);
+    IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> TrashNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken);
 
     /// <summary>Deletes items that are already in the trash, for good.</summary>
-    IAsyncEnumerable<NodeActionResult> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken);
+    IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken);
 }
 
 public enum DeleteProblemKind
@@ -175,7 +176,7 @@ internal sealed class DeleteService(IDeleteDrive drive)
 
     /// <summary>Records the items of a batch that failed, or that Proton Drive gave no result for.</summary>
     private static async Task CollectAsync(
-        IAsyncEnumerable<NodeActionResult> results,
+        IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> results,
         IReadOnlyList<NodeUid> requested,
         DeleteStep step,
         Dictionary<string, (DeleteStep, string)> failures)
@@ -184,13 +185,13 @@ internal sealed class DeleteService(IDeleteDrive drive)
 
         await foreach (var result in results.ConfigureAwait(false))
         {
-            var uid = result.NodeUid.ToString();
+            var uid = result.Uid.ToString();
             if (!pending.Remove(uid))
             {
                 continue;
             }
 
-            if (result.Result.TryGetError(out var error))
+            if (result.TryGetError(out var error))
             {
                 failures[uid] = (step, error.Message);
             }

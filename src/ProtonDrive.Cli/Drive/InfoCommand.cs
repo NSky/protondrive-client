@@ -144,9 +144,9 @@ internal static class InfoCommand
 
         Add("Trashed", node.TrashTime is { } trashed ? FormatTime(trashed) : null);
 
-        Add("Owner", node.OwnedBy.Organization is { } organization
+        Add("Owner", node.OwnedBy.OrganizationName is { } organization
             ? $"{organization} (organization)"
-            : node.OwnedBy.Email);
+            : node.OwnedBy.EmailAddress);
         Add("Sharing", (node.IsShared, node.IsSharedByUrl) switch
         {
             (_, true) => "shared, also by public link",
@@ -176,10 +176,25 @@ internal static class InfoCommand
 
         foreach (var error in node.Errors)
         {
-            Add("Problem", error.FlattenMessage());
+            Add("Problem", FlattenMessage(error));
         }
 
         return lines;
+    }
+
+    /// <summary>The messages of an exception and its causes, joined with arrows, each repeated message once.</summary>
+    internal static string FlattenMessage(Exception exception)
+    {
+        var messages = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (messages.Count == 0 || messages[^1] != current.Message)
+            {
+                messages.Add(current.Message);
+            }
+        }
+
+        return string.Join(" → ", messages);
     }
 
     internal static string FormatBytes(long bytes)
@@ -202,7 +217,7 @@ internal static class InfoCommand
         return $"{value.ToString(value < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)} {units[unit]} ({exact})";
     }
 
-    internal static string DescribeAuthor(Result<Author, SignatureVerificationError> author)
+    internal static string DescribeAuthor(Result<Author, UnverifiedAuthor> author)
     {
         if (author.TryGetValueElseError(out var verified, out var error))
         {
@@ -210,7 +225,7 @@ internal static class InfoCommand
         }
 
         var claimed = error.ClaimedAuthor.TryGetIdentity(out var claimedEmail) ? claimedEmail : "anonymous";
-        return $"NOT VERIFIED: claims to be {claimed} ({error.Message?.TrimEnd('.') ?? "the signature could not be checked"})";
+        return $"NOT VERIFIED: claims to be {claimed} ({error.Exception?.Message.TrimEnd('.') ?? "the signature could not be checked"})";
     }
 
     internal static string DescribeSha1(FileContentDigests digests)

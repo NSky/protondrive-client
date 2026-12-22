@@ -85,7 +85,7 @@ internal sealed class DriveBrowser(ProtonDriveClient client)
     {
         var childUids = client.EnumerateFolderChildrenNodeUidsAsync(folder.Uid, cancellationToken);
 
-        await foreach (var child in client.EnumerateNodesAsync(childUids, cancellationToken).ConfigureAwait(false))
+        await foreach (var child in client.EnumerateNodesAsync(childUids, cancellationToken).ExistingNodesAsync(cancellationToken).ConfigureAwait(false))
         {
             if (includeTrashed || child.TrashTime is null)
             {

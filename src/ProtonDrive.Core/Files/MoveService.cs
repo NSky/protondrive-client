@@ -15,7 +15,7 @@ internal interface IMoveDrive
     /// <summary>A folder's children, without items in the trash (they do not hold their names).</summary>
     IAsyncEnumerable<Node> ListChildrenAsync(FolderNode folder, CancellationToken cancellationToken);
 
-    IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken);
+    IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken);
 }
 
 /// <summary>The words used in messages, and whether the destination is always the new path.</summary>
@@ -237,13 +237,13 @@ internal sealed class MoveService(IMoveDrive drive)
 
             await foreach (var result in drive.MoveNodesAsync(requests, plan.TargetFolder!.Uid, cancellationToken).ConfigureAwait(false))
             {
-                if (!pending.Remove(result.NodeUid.ToString(), out var item))
+                if (!pending.Remove(result.Uid.ToString(), out var item))
                 {
                     continue;
                 }
 
                 activity.Increment();
-                Report(new MoveItemResult(item, result.Result.TryGetError(out var error) ? error.Message : null));
+                Report(new MoveItemResult(item, result.TryGetError(out var error) ? error.Message : null));
             }
         }
 

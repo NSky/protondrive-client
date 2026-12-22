@@ -116,7 +116,7 @@ internal sealed class RemoteTree(ProtonDriveClient client, SyncStateStore state,
 
         using var fetching = Activity.Begin("Fetching changed items from Proton Drive", "items");
         fetching.SetTotal(toFetch.Count);
-        await foreach (var node in client.EnumerateNodesAsync(toFetch.Select(NodeUid.Parse).ToAsyncEnumerable(), cancellationToken).ConfigureAwait(false))
+        await foreach (var node in client.EnumerateNodesAsync(toFetch.Select(NodeUid.Parse).ToAsyncEnumerable(), cancellationToken).ExistingNodesAsync(cancellationToken).ConfigureAwait(false))
         {
             var uid = node.Uid.ToString();
             found.Add(uid);
@@ -273,6 +273,12 @@ internal sealed class RemoteTree(ProtonDriveClient client, SyncStateStore state,
         string? cursor = null;
         await foreach (var driveEvent in client.EnumerateEventsAsync(root.TreeEventScopeId, cursorEventId: null, cancellationToken).ConfigureAwait(false))
         {
+            // Its ID is only the cursor that could not be read further: never one to scan from.
+            if (driveEvent is EventsScopeAccessLostEvent)
+            {
+                throw new SyncRootUnavailableException("Access to the remote folder's volume was lost.");
+            }
+
             cursor = driveEvent.Id.ToString();
         }
 
