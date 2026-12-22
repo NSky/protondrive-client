@@ -120,7 +120,7 @@ public sealed class DownloadServiceTests : IDisposable
     public async Task A_file_whose_name_cannot_be_decrypted_is_refused()
     {
         var request = await Service.PrepareAsync(RemotePath.Parse("/single.txt"), Out, CancellationToken.None);
-        var undecryptable = request with { Node = request.Node with { Name = new ProtonDriveError("bad key") } };
+        var undecryptable = request with { Node = request.Node with { Name = new InvalidDataException("bad key") } };
 
         var error = await Assert.ThrowsAsync<DownloadTargetException>(() => Service.PlanAsync(undecryptable, CancellationToken.None));
         Assert.Equal("/single.txt: the file name could not be decrypted.", error.Message);

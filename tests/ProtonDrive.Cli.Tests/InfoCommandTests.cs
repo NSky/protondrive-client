@@ -49,7 +49,7 @@ public sealed class InfoCommandTests
     [Fact]
     public void An_unverified_signature_is_flagged_with_the_claimed_author()
     {
-        var forged = new SignatureVerificationError(Alice, "Signature did not match.", null);
+        var forged = new UnverifiedAuthor(Alice, new SignatureVerificationException("Signature did not match."));
 
         Assert.Equal(
             "NOT VERIFIED: claims to be alice@example.com (Signature did not match)",
@@ -68,7 +68,7 @@ public sealed class InfoCommandTests
             CreationTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             NameAuthor = Alice,
             KeyAuthor = Alice,
-            OwnedBy = new OwnedBy(Email: "alice@example.com"),
+            OwnedBy = new OwnedBy(EmailAddress: "alice@example.com"),
             IsShared = true,
             IsSharedByUrl = true,
             DirectRole = MemberRole.Inherited,
@@ -106,7 +106,7 @@ public sealed class InfoCommandTests
             CreationTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             NameAuthor = Alice,
             KeyAuthor = Alice,
-            OwnedBy = new OwnedBy(Email: "alice@example.com"),
+            OwnedBy = new OwnedBy(EmailAddress: "alice@example.com"),
             IsShared = false,
             IsSharedByUrl = false,
             DirectRole = MemberRole.Inherited,

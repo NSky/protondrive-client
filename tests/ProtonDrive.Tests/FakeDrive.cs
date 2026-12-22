@@ -142,7 +142,7 @@ internal sealed class FakeDrive : IDriveBackend
 
         if (current.Uid == UndecryptableOnResolve)
         {
-            current = current with { Name = new ProtonDriveError("bad key") };
+            current = current with { Name = new InvalidDataException("bad key") };
         }
 
         return Task.FromResult(current);
@@ -170,7 +170,7 @@ internal sealed class FakeDrive : IDriveBackend
         }
     }
 
-    public async IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(
+    public async IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> MoveNodesAsync(
         IEnumerable<NodeMoveItem> items,
         NodeUid targetFolderUid,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -188,16 +188,16 @@ internal sealed class FakeDrive : IDriveBackend
 
             if (FailUids.Contains(item.NodeUid))
             {
-                yield return new NodeMoveResult(item.NodeUid, new Exception("server said no"));
+                yield return IdentifiedResult<NodeUid, Exception>.Failure(item.NodeUid, new Exception("server said no"));
                 continue;
             }
 
             _nodes[item.NodeUid] = _nodes[item.NodeUid] with { ParentUid = targetFolderUid, Name = item.TargetName };
-            yield return new NodeMoveResult(item.NodeUid, Result<Exception>.Success);
+            yield return IdentifiedResult<NodeUid, Exception>.Success(item.NodeUid);
         }
     }
 
-    public async IAsyncEnumerable<NodeActionResult> TrashNodesAsync(IReadOnlyList<NodeUid> uids, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> TrashNodesAsync(IReadOnlyList<NodeUid> uids, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         TrashCalls.Add([.. uids]);
 
@@ -211,16 +211,16 @@ internal sealed class FakeDrive : IDriveBackend
 
             if (FailTrashUids.Contains(uid))
             {
-                yield return new NodeActionResult(uid, new Exception("trash refused"));
+                yield return IdentifiedResult<NodeUid, Exception>.Failure(uid, new Exception("trash refused"));
                 continue;
             }
 
             _nodes[uid] = _nodes[uid] with { TrashTime = DateTime.UtcNow };
-            yield return new NodeActionResult(uid, Result<Exception>.Success);
+            yield return IdentifiedResult<NodeUid, Exception>.Success(uid);
         }
     }
 
-    public async IAsyncEnumerable<NodeActionResult> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         DeleteCalls.Add([.. uids]);
 
@@ -229,19 +229,19 @@ internal sealed class FakeDrive : IDriveBackend
             await Task.Yield();
             if (FailDeleteUids.Contains(uid))
             {
-                yield return new NodeActionResult(uid, new Exception("delete refused"));
+                yield return IdentifiedResult<NodeUid, Exception>.Failure(uid, new Exception("delete refused"));
                 continue;
             }
 
             // Like Proton Drive: only items in the trash can be deleted for good.
             if (!IsTrashed(uid))
             {
-                yield return new NodeActionResult(uid, new Exception("not in the trash"));
+                yield return IdentifiedResult<NodeUid, Exception>.Failure(uid, new Exception("not in the trash"));
                 continue;
             }
 
             RemoveWithChildren(uid);
-            yield return new NodeActionResult(uid, Result<Exception>.Success);
+            yield return IdentifiedResult<NodeUid, Exception>.Success(uid);
         }
     }
 
@@ -411,7 +411,7 @@ internal sealed class FakeDrive : IDriveBackend
     private Node Create(NodeUid parent, string plainName, bool isFolder, bool trashed, bool decryptable)
     {
         var uid = NewUid();
-        Result<string, ProtonDriveError> name = decryptable ? plainName : new ProtonDriveError("bad key");
+        Result<string, Exception> name = decryptable ? plainName : new InvalidDataException("bad key");
         DateTime? trashTime = trashed ? DateTime.UtcNow : null;
 
         Node node = isFolder

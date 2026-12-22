@@ -1,7 +1,8 @@
 using NSkyLabs.ProtonDrive.Core.Drive;
-using Proton.Drive.Sdk;
-using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
+using Proton.Drive.Sdk.Nodes;
+using Proton.Drive.Sdk;
+using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Core.Files;
 
@@ -25,7 +26,7 @@ internal sealed class SdkDrive(DriveBrowser browser) : IDriveBackend
     public async IAsyncEnumerable<Node> ListChildrenAsync(NodeUid folderUid, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var childUids = browser.Client.EnumerateFolderChildrenNodeUidsAsync(folderUid, cancellationToken);
-        await foreach (var child in browser.Client.EnumerateNodesAsync(childUids, cancellationToken).ConfigureAwait(false))
+        await foreach (var child in browser.Client.EnumerateNodesAsync(childUids, cancellationToken).ExistingNodesAsync(cancellationToken).ConfigureAwait(false))
         {
             if (child.TrashTime is null)
             {
@@ -34,13 +35,13 @@ internal sealed class SdkDrive(DriveBrowser browser) : IDriveBackend
         }
     }
 
-    public IAsyncEnumerable<NodeMoveResult> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken) =>
+    public IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> MoveNodesAsync(IEnumerable<NodeMoveItem> items, NodeUid targetFolderUid, CancellationToken cancellationToken) =>
         browser.Client.MoveNodesAsync(items, targetFolderUid, cancellationToken);
 
-    public IAsyncEnumerable<NodeActionResult> TrashNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken) =>
+    public IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> TrashNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken) =>
         browser.Client.TrashNodesAsync(uids, cancellationToken);
 
-    public IAsyncEnumerable<NodeActionResult> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken) =>
+    public IAsyncEnumerable<IdentifiedResult<NodeUid, Exception>> DeleteNodesAsync(IReadOnlyList<NodeUid> uids, CancellationToken cancellationToken) =>
         browser.Client.DeleteNodesAsync(uids, cancellationToken);
 
     public async Task<NodeUid> CreateFolderAsync(NodeUid parentUid, string name, DateTimeOffset? lastModificationTime, CancellationToken cancellationToken)

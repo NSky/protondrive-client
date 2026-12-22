@@ -24,6 +24,10 @@ All three were reported by George Nicoll.
 
 ### Changed
 
+- **Proton Drive SDK 0.37.0 and Proton cryptography 0.41.1.** The SDK now reports the result of each item it reads,
+  moves or trashes in one shape, and reports losing access to a volume's events as an event. protondrive reads both
+  as before: an item it cannot read still stops a listing rather than being taken for deleted, and losing access to
+  the volume of a synced folder stops its sync, now also during a full scan.
 - **`service disable` no longer suggests turning off linger.** The note read as if background sync would start again
   after logging out; it only says that background sync is disabled now.
 

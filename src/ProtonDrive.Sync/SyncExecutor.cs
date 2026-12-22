@@ -2,10 +2,11 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using NSkyLabs.ProtonDrive.Core.IO;
 using NSkyLabs.ProtonDrive.Sync.State;
-using Proton.Drive.Sdk;
-using Proton.Drive.Sdk.Nodes;
 using Proton.Drive.Sdk.Nodes.Move;
 using Proton.Drive.Sdk.Nodes.Upload;
+using Proton.Drive.Sdk.Nodes;
+using Proton.Drive.Sdk;
+using Proton.Sdk;
 
 namespace NSkyLabs.ProtonDrive.Sync;
 
@@ -225,13 +226,13 @@ internal sealed class SyncExecutor
         {
             await foreach (var result in _client.MoveNodesAsync(requests, NodeUid.Parse(targetParentUid), cancellationToken).ConfigureAwait(false))
             {
-                var uid = result.NodeUid.ToString();
+                var uid = result.Uid.ToString();
                 if (!byUid.Remove(uid, out var action))
                 {
                     continue;
                 }
 
-                if (result.Result.TryGetError(out var error))
+                if (result.TryGetError(out var error))
                 {
                     Fail(action, error);
                     continue;
@@ -344,7 +345,7 @@ internal sealed class SyncExecutor
 
         await foreach (var result in _client.TrashNodesAsync([NodeUid.Parse(uid)], cancellationToken).ConfigureAwait(false))
         {
-            if (result.Result.TryGetError(out var error))
+            if (result.TryGetError(out var error))
             {
                 throw error;
             }

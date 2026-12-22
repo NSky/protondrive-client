@@ -68,7 +68,7 @@ internal static class RemoteTreeWalker
 
             // 2. The details of the whole level, in large batches.
             var next = new List<(FolderNode, TContext)>();
-            await foreach (var node in client.EnumerateNodesAsync(childUids.ToAsyncEnumerable(), cancellationToken).ConfigureAwait(false))
+            await foreach (var node in client.EnumerateNodesAsync(childUids.ToAsyncEnumerable(), cancellationToken).ExistingNodesAsync(cancellationToken).ConfigureAwait(false))
             {
                 if ((!includeTrashed && node.TrashTime is not null) || !parentOfChild.TryGetValue(node.Uid.ToString(), out var parentContext))
                 {
