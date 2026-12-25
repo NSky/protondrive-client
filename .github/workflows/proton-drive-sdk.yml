@@ -9,14 +9,18 @@ name: Proton Drive SDK packages
 # proton-cryptography.yml), and the NuGet lock files are not used, because they pin Proton's own build of
 # Proton.Cryptography. The SDK is built with the Rust crypto backend, as Proton's own packages are.
 #
-# - Weekly (Mondays, after the Proton.Cryptography check), it looks for Proton's latest C# release tag (cs/vX.Y.Z)
-#   and, if that version is not published yet, builds and publishes it with the same version number.
+# - Weekly (Fridays), it looks for Proton's latest C# release tag (cs/vX.Y.Z) and, if that version is not published
+#   yet, builds and publishes it with the same version number.
 # - Run it by hand from the Actions tab to build any upstream ref, with or without publishing. A ref other than a
 #   cs/v* tag needs an explicit version.
 #
-# The Proton.Cryptography version the SDK needs (RustCryptoVersion in config/cs/Packages.props) must be on the feed
-# first. Publishing needs this repository to have the Write role on each of the three packages, and reading
-# Proton.Cryptography the Read role (package settings, "Manage Actions access").
+# The SDK needs one exact Proton.Cryptography version, read from its NuGet lock file (CRYPTO_LOCK_FILE below), which
+# always has the plain number; config/cs/Packages.props has had it behind a variable. If the feed does not have that
+# version, this calls proton-cryptography.yml to build and publish it from the top of Proton's main branch, and waits
+# for it before building the SDK.
+#
+# Publishing needs this repository to have the Write role on each of the three packages and on Proton.Cryptography
+# (package settings, "Manage Actions access").
 #
 # This does not change which version protondrive-client uses: that is set in src/ProtonDrive.Core/ProtonDrive.Core.csproj.
 
@@ -49,6 +53,7 @@ concurrency:
 env:
   UPSTREAM: ProtonDriveApps/sdk
   PACKAGES: Proton.Sdk Proton.Drive.Sdk Proton.Drive.Sdk.Account
+  CRYPTO_LOCK_FILE: client/cs/src/Proton.Drive.Sdk/packages.lock.json
   TOOLS: .ci/.github/scripts/proton-package.sh
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -65,6 +70,8 @@ jobs:
       ref: ${{ steps.check.outputs.ref }}
       sha: ${{ steps.check.outputs.sha }}
       version: ${{ steps.check.outputs.version }}
+      crypto: ${{ steps.check.outputs.crypto }}
+      build_crypto: ${{ steps.check.outputs.build_crypto }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,6 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_REF: ${{ inputs.upstream_ref }}
           INPUT_VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
         run: |
           set -euo pipefail
 
@@ -126,13 +134,24 @@ jobs:
             fi
           fi
 
-          # The SDK restores Proton.Cryptography from the feed; it must have the version this ref was released with.
-          crypto=$(gh api "repos/${UPSTREAM}/contents/config/cs/Packages.props?ref=${sha}" --jq .content | base64 -d \
-            | sed -n 's:.*<RustCryptoVersion>\(.*\)</RustCryptoVersion>.*:\1:p')
-          echo "Needs Proton.Cryptography ${crypto:-unknown}"
-          if [ "${build}" = true ] && [ -n "${crypto}" ] && ! grep -qxF "${crypto}" <<< "$("${TOOLS}" versions Proton.Cryptography)"; then
-            echo "::error::Proton.Cryptography ${crypto} is not published; build it first with the Proton.Cryptography package workflow (version ${crypto})."
+          # The exact Proton.Cryptography this ref was released with. Never guessed: without it there is nothing to build.
+          crypto=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${UPSTREAM}/contents/${CRYPTO_LOCK_FILE}?ref=${sha}" \
+            | jq -r '[.dependencies[]["Proton.Cryptography"].resolved // empty] | unique | join(" ")' || true)
+          if ! [[ "${crypto}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Could not read one Proton.Cryptography version from ${CRYPTO_LOCK_FILE} at ${ref} (found '${crypto}'); did Proton move it?"
             exit 1
+          fi
+          echo "Needs Proton.Cryptography ${crypto}"
+
+          build_crypto=false
+          published=$("${TOOLS}" versions Proton.Cryptography)
+          if [ "${build}" = true ] && ! grep -qxF "${crypto}" <<< "${published}"; then
+            # The SDK restores it from the feed, so it would have to be published even in a run that publishes nothing.
+            if [ "${PUBLISH}" != true ]; then
+              echo "::error::Proton.Cryptography ${crypto} is not on the feed, and this run may not publish. Run it with publishing on, or publish that version first with the Proton.Cryptography package workflow."
+              exit 1
+            fi
+            build_crypto=true
           fi
 
           {
@@ -140,12 +159,18 @@ jobs:
             echo "ref=${ref}"
             echo "sha=${sha}"
             echo "version=${version}"
+            echo "crypto=${crypto}"
+            echo "build_crypto=${build_crypto}"
           } >> "${GITHUB_OUTPUT}"
 
           {
             echo "### Proton Drive SDK"
             echo "- Upstream \`${ref}\`: [\`${sha:0:12}\`](https://github.com/${UPSTREAM}/commit/${sha})"
-            echo "- Needs Proton.Cryptography ${crypto:-unknown}"
+            if [ "${build_crypto}" = true ]; then
+              echo "- Needs Proton.Cryptography ${crypto}: not on the feed, building it first"
+            else
+              echo "- Needs Proton.Cryptography ${crypto}"
+            fi
             if [ "${build}" = true ]; then
               echo "- Building **${version}** of ${missing}"
             else
@@ -153,10 +178,27 @@ jobs:
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
 
+  # Runs as part of this run, so the pack job below waits for it, and does not start if it fails.
+  crypto:
+    name: Proton.Cryptography
+    needs: check
+    if: needs.check.outputs.build_crypto == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/proton-cryptography.yml
+    with:
+      version: ${{ needs.check.outputs.crypto }}
+      upstream_ref: main
+      publish: true
+
   pack:
     name: Pack and publish
-    needs: check
-    if: needs.check.outputs.build == 'true'
+    needs: [check, crypto]
+    # A skipped crypto job (its version was on the feed) would skip this one too without !cancelled().
+    if: >-
+      !cancelled() && needs.check.outputs.build == 'true'
+      && (needs.crypto.result == 'success' || needs.crypto.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -187,6 +229,10 @@ jobs:
 
       - name: Use this feed for Proton.Cryptography
         run: ${TOOLS} nuget-config
+
+      # A package just published can take a moment to show up on the feed.
+      - name: Wait for Proton.Cryptography on the feed
+        run: ${TOOLS} wait Proton.Cryptography "${{ needs.check.outputs.crypto }}"
 
       # Proton.Drive.Sdk.Account references the other two, so their packages depend on the same version.
       - name: Pack
