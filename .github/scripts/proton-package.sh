@@ -3,7 +3,7 @@
 # this repository owner's GitHub Packages feed (proton-cryptography.yml, proton-drive-sdk.yml).
 #
 #   proton-package.sh versions ID              Published versions of package ID, oldest first (none: no output)
-#   proton-package.sh built-from ID VERSION    The upstream commit that version was built from (none: no output)
+#   proton-package.sh wait ID VERSION          Wait until the feed has that version (up to 5 minutes)
 #   proton-package.sh sort-versions            Sort versions read from stdin, oldest first, pre-releases first
 #   proton-package.sh nuget-config             Write a nuget.config that takes Proton.* packages from the feed
 #   proton-package.sh pack PROJECT [ARG...]    dotnet pack into out/, recording the upstream repository and commit
@@ -44,19 +44,19 @@ versions() {
   rm -f "${body}"
 }
 
-# Packages record the upstream commit in their release notes. Older ones, built from a fork, only have the fork's
-# commit in <repository commit="...">; it is returned instead, and a compare with upstream still works on it.
-built_from() {
-  local id=$1 version=$2 nupkg nuspec sha
-  nupkg=$(mktemp)
-  curl -fsSL -o "${nupkg}" -u "x:${GH_TOKEN}" "$(package_url "${id}")/${version}/${id,,}.${version}.nupkg"
-  nuspec=$(unzip -p "${nupkg}" '*.nuspec')
-  rm -f "${nupkg}"
-  sha=$(grep -oE "github\.com/${UPSTREAM}/commit/[0-9a-f]{40}" <<< "${nuspec}" | head -n 1 | grep -oE '[0-9a-f]{40}$' || true)
-  if [ -z "${sha}" ]; then
-    sha=$(grep -oE 'commit="[0-9a-f]{40}"' <<< "${nuspec}" | head -n 1 | grep -oE '[0-9a-f]{40}' || true)
-  fi
-  echo "${sha}"
+wait_for() {
+  local id=$1 version=$2 attempt published
+  for attempt in $(seq 1 30); do
+    published=$(versions "${id}")
+    if grep -qxF "${version}" <<< "${published}"; then
+      echo "${id} ${version} is on the feed."
+      return
+    fi
+    echo "${id} ${version} is not on the feed yet (check ${attempt} of 30)."
+    sleep "${WAIT_SECONDS:-10}"
+  done
+  echo "::error::${id} ${version} did not appear on the feed."
+  exit 1
 }
 
 # Replaces the repository's nuget.config: Proton's points at their internal feed. The token is read from the
@@ -88,8 +88,8 @@ nuget_config() {
 EOF
 }
 
-# The repository fields name Proton's sources; the release notes name the same commit (which built-from reads back)
-# and the workflow run that built the package.
+# The repository fields name Proton's sources; the release notes name the same commit and the workflow run that built
+# the package.
 pack() {
   local project=$1
   shift
@@ -139,7 +139,7 @@ command=${1:-}
 shift || true
 case "${command}" in
   versions) versions "$@" ;;
-  built-from) built_from "$@" ;;
+  wait) wait_for "$@" ;;
   sort-versions) sort_versions ;;
   nuget-config) nuget_config ;;
   pack) pack "$@" ;;

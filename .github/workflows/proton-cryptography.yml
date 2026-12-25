@@ -9,32 +9,44 @@ name: Proton.Cryptography package
 # Windows uses Rust's MSVC toolchain with a static C runtime, so the DLL needs no Visual C++ redistributable;
 # Proton's own builds use LLVM-MinGW instead, which GitHub's runners do not have.
 #
-# - Weekly (Mondays), it checks whether upstream `main` has commits the latest published package was not built
-#   from, and if so builds and publishes the next patch version (0.40.1 -> 0.40.2). Upstream has no tags or version
-#   numbers.
-# - Run it by hand from the Actions tab to build any upstream ref, with an explicit version if wanted, and with or
-#   without publishing.
+# Upstream has no tags or version numbers, so the version is always given, never guessed:
+# - proton-drive-sdk.yml calls this workflow when the version an SDK release needs is not on the feed yet, and waits
+#   for it. It builds the top of upstream `main` under that version number.
+# - Run it by hand from the Actions tab to build any upstream ref, with or without publishing.
 #
-# Each package records the upstream commit it was built from in its release notes; that is how the weekly check
-# knows what was built. Publishing needs this repository to have the Write role on the package (package settings,
-# "Manage Actions access").
+# Each package records the upstream commit it was built from in its release notes. Publishing needs this repository
+# to have the Write role on the package (package settings, "Manage Actions access").
 #
 # This does not change which version protondrive-client uses: that is set in src/ProtonDrive.Core/ProtonDrive.Core.csproj.
 
 on:
-  schedule:
-    - cron: "17 5 * * 5"
+  workflow_call:
+    inputs:
+      version:
+        description: Package version
+        required: true
+        type: string
+      upstream_ref:
+        description: Upstream branch, tag or commit of ProtonDriveApps/dotnet-crypto
+        required: false
+        type: string
+        default: main
+      publish:
+        description: Push the package to GitHub Packages
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
+      version:
+        description: "Package version, e.g. 0.41.0"
+        required: true
+        type: string
       upstream_ref:
         description: "Upstream branch, tag or commit of ProtonDriveApps/dotnet-crypto"
         required: false
         type: string
         default: main
-      version:
-        description: "Package version, e.g. 0.41.0 (default: the latest published version with the patch number + 1)"
-        required: false
-        type: string
       publish:
         description: "Push the package to GitHub Packages (otherwise only upload it as a workflow artifact)"
         required: false
@@ -44,6 +56,7 @@ on:
 permissions:
   contents: read
 
+# One build at a time, also when proton-drive-sdk.yml calls this: its runs have a group of their own.
 concurrency:
   group: proton-cryptography
   cancel-in-progress: false
@@ -75,7 +88,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Compare upstream with the published package
+      - name: Check the version and the upstream commit
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,47 +96,21 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          sha=$(gh api "repos/${UPSTREAM}/commits/${INPUT_REF:-main}" --jq .sha)
-          echo "Upstream ${INPUT_REF:-main}: ${sha}"
-
-          versions=$("${TOOLS}" versions "${PACKAGE_ID}")
-          latest=$(printf '%s\n' "${versions}" | tail -n 1)
-          echo "Latest published version: ${latest:-none}"
-
-          built_from=""
-          if [ -n "${latest}" ]; then
-            built_from=$("${TOOLS}" built-from "${PACKAGE_ID}" "${latest}")
-          fi
-          echo "Latest version built from: ${built_from:-unknown}"
-
-          # Up to date when the built commit is the upstream commit or contains it (the fork was one commit ahead).
-          up_to_date=false
-          if [ -n "${built_from}" ]; then
-            relation=$(gh api "repos/${UPSTREAM}/compare/${sha}...${built_from}" --jq .status 2>/dev/null || echo unknown)
-            echo "Built commit compared with upstream: ${relation}"
-            case "${relation}" in identical|ahead) up_to_date=true ;; esac
-          fi
-
-          build=true
-          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "${up_to_date}" = true ]; then
-            build=false
-          fi
-
-          if [ -n "${INPUT_VERSION}" ]; then
-            version="${INPUT_VERSION}"
-          elif [ -n "${latest}" ]; then
-            IFS=. read -r major minor patch <<< "${latest%%-*}"
-            version="${major}.${minor}.$((patch + 1))"
-          else
-            version="0.1.0"
-          fi
+          version="${INPUT_VERSION}"
           if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'${version}' is not a valid package version (expected MAJOR.MINOR.PATCH[-suffix])"
             exit 1
           fi
-          if [ "${build}" = true ] && grep -qxF "${version}" <<< "${versions}"; then
-            echo "::error::${PACKAGE_ID} ${version} is already published; choose another version."
-            exit 1
+
+          sha=$(gh api "repos/${UPSTREAM}/commits/${INPUT_REF}" --jq .sha)
+          echo "Upstream ${INPUT_REF}: ${sha}"
+
+          # Not an error: another run may have published it while this one waited its turn (see concurrency).
+          build=true
+          published=$("${TOOLS}" versions "${PACKAGE_ID}")
+          if grep -qxF "${version}" <<< "${published}"; then
+            build=false
+            echo "::warning::${PACKAGE_ID} ${version} is already published, so nothing is built. A published version is never replaced."
           fi
 
           {
@@ -134,12 +121,11 @@ jobs:
 
           {
             echo "### ${PACKAGE_ID}"
-            echo "- Upstream \`${INPUT_REF:-main}\`: [\`${sha:0:12}\`](https://github.com/${UPSTREAM}/commit/${sha})"
-            echo "- Latest published: ${latest:-none}, built from \`${built_from:-unknown}\`"
+            echo "- Upstream \`${INPUT_REF}\`: [\`${sha:0:12}\`](https://github.com/${UPSTREAM}/commit/${sha})"
             if [ "${build}" = true ]; then
               echo "- Building **${version}**"
             else
-              echo "- Up to date: nothing to build"
+              echo "- ${version} is already published: nothing to build"
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
 
@@ -327,5 +313,5 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to GitHub Packages
-        if: github.event_name == 'schedule' || inputs.publish
+        if: inputs.publish
         run: ${TOOLS} push "out/${PACKAGE_ID}.${VERSION}.nupkg"

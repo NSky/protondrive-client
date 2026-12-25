@@ -169,10 +169,12 @@ Exit codes the units rely on:
   version (`make ... VERSION=`), publishes a GitHub pre-release with the base version's notes (may be `Unreleased`)
   and skips npm, the MCP Registry and the AUR.
 - `.github/workflows/proton-cryptography.yml` builds Proton's unchanged `ProtonDriveApps/dotnet-crypto` into the
-  `Proton.Cryptography` package on the same feed. It runs weekly and publishes the next patch version when upstream
-  `main` moved, and it never changes the version this app references.
+  `Proton.Cryptography` package on the same feed. It has no schedule: it is run by hand, or called by the SDK workflow,
+  always with an explicit version (upstream has none), and never changes the version this app references.
 - `.github/workflows/proton-drive-sdk.yml` does the same for `Proton.Sdk`, `Proton.Drive.Sdk` and
   `Proton.Drive.Sdk.Account` from `ProtonDriveApps/sdk`, weekly, taking the version from Proton's latest `cs/v*` tag.
+  It reads the `Proton.Cryptography` version that release needs from the SDK's `packages.lock.json`; if the feed lacks
+  it, it calls the workflow above to build it from upstream `main`, and waits for it.
   Both share `.github/scripts/proton-package.sh` (feed lookups, pack, verify, push).
 - The workflow refuses a tag whose CHANGELOG section is missing or still says `Unreleased`. Replace it with the
   date before tagging.

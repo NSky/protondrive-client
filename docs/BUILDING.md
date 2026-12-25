@@ -17,27 +17,31 @@ The Proton packages are not published on nuget.org. They come from the GitHub Pa
 | `Proton.Sdk`, `Proton.Drive.Sdk`, `Proton.Drive.Sdk.Account` | [ProtonDriveApps/sdk](https://github.com/ProtonDriveApps/sdk) release tags, unchanged | `.github/workflows/proton-drive-sdk.yml` in this repository |
 | `Proton.Cryptography` (Linux, Windows and macOS, each x64 and arm64) | [ProtonDriveApps/dotnet-crypto](https://github.com/ProtonDriveApps/dotnet-crypto), unchanged | `.github/workflows/proton-cryptography.yml` in this repository |
 
-**`Proton.Cryptography`** is built here straight from Proton's repository. Every Monday the workflow checks whether
-Proton's `main` branch has commits that the latest published package was not built from. If it has, it builds the
-native library for each runtime on a runner of that platform, runs Proton's tests there against it, and publishes
-the next patch version (0.40.1, then 0.40.2, …).
-Proton's repository has no version numbers of its own, so these are this feed's. Each package's release notes name
-the exact upstream commit, which is how the next check knows what was built. It can also be run by hand from the
-Actions tab, for any upstream branch, tag or commit, with a chosen version, and with or without publishing. A new
-package version is not used until the version in `ProtonDrive.Core.csproj` is raised. Publishing needs this
-repository to have the **Write** role on the package (package settings, **Manage Actions access**). GitHub turns
-off scheduled workflows in a repository with no activity for 60 days; re-enable it on the Actions tab if that happens.
+**`Proton.Cryptography`** is built here straight from Proton's repository. The workflow builds the native library for
+each runtime on a runner of that platform, runs Proton's tests there against it, and publishes the package. Proton's
+repository has no version numbers of its own, so the version is always given, never guessed. The SDK workflow (below)
+starts it when an SDK release needs a version that is not on the feed yet, and it then builds the top of Proton's
+`main` branch under that version number. It can also be run by hand from the Actions tab, for any upstream branch, tag
+or commit, with or without publishing. It has no schedule. A version already on the feed is never built again or
+replaced. Each package's release notes name the exact upstream commit. Publishing needs this repository to have the
+**Write** role on the package (package settings, **Manage Actions access**).
 
-**The SDK packages** are built here from Proton's C# releases. Every Monday, after the `Proton.Cryptography` check,
-the workflow looks for Proton's latest `cs/vX.Y.Z` tag and, if that version is not on the feed yet, builds the three
-packages with Proton's version number (so `cs/v0.33.1` becomes 0.33.1). The sources are unchanged; only the build
-setup differs: `nuget.config` is replaced so that `Proton.Cryptography` comes from this feed, and Proton's NuGet lock
-files are not used, because they pin Proton's own build of `Proton.Cryptography`. The SDK is built with the Rust
-crypto backend, like Proton's own packages. The check stops with an error if the feed does not have the
-`Proton.Cryptography` version that release needs (`RustCryptoVersion` in Proton's `config/cs/Packages.props`); build
-it first with the `Proton.Cryptography` workflow and that version. Run by hand, the workflow builds any upstream ref;
-one that is not a release tag needs an explicit version. Publishing needs the **Write** role on each of the three
-packages, as above.
+**The SDK packages** are built here from Proton's C# releases. Every Friday the workflow looks for Proton's latest
+`cs/vX.Y.Z` tag and, if that version is not on the feed yet, builds the three packages with Proton's version number
+(so `cs/v0.33.1` becomes 0.33.1). The sources are unchanged; only the build setup differs: `nuget.config` is replaced
+so that `Proton.Cryptography` comes from this feed, and Proton's NuGet lock files are not used, because they pin
+Proton's own build of `Proton.Cryptography`. The SDK is built with the Rust crypto backend, like Proton's own packages.
+
+Each release needs one exact `Proton.Cryptography` version, which the workflow reads from the SDK's lock file
+(`client/cs/src/Proton.Drive.Sdk/packages.lock.json`). If the feed has it, the SDK build goes ahead. If not, the
+workflow runs the `Proton.Cryptography` workflow with that version as part of the same run, waits until the package is
+on the feed, and then builds the SDK. A run by hand that does not publish stops with an error instead, since the SDK
+can only be built with that package on the feed.
+
+Run by hand, the workflow builds any upstream ref; one that is not a release tag needs an explicit version. Publishing
+needs the **Write** role on each of the three packages and on `Proton.Cryptography`, as above. A new package version is
+not used until the versions in `ProtonDrive.Core.csproj` are raised. GitHub turns off scheduled workflows in a
+repository with no activity for 60 days; re-enable it on the Actions tab if that happens.
 
 Both workflows share `.github/scripts/proton-package.sh`: it reads the feed, packs with the upstream repository and
 commit recorded, checks the packages and pushes them.
