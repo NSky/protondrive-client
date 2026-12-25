@@ -22,8 +22,8 @@ public sealed class NodeResultsTests
         var nodes = await Results(
                 IdentifiedResult<NodeUid, Node, Exception>.Success(Found, Folder(Found)),
                 IdentifiedResult<NodeUid, Node, Exception>.Failure(Missing, new NodeNotFoundException("gone")))
-            .ExistingNodesAsync()
-            .ToListAsync();
+            .ExistingNodesAsync(TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal([Found], nodes.Select(n => n.Uid));
     }
@@ -35,7 +35,7 @@ public sealed class NodeResultsTests
             IdentifiedResult<NodeUid, Node, Exception>.Failure(Broken, new InvalidDataException("could not decrypt")),
             IdentifiedResult<NodeUid, Node, Exception>.Success(Found, Folder(Found)));
 
-        var error = await Assert.ThrowsAsync<InvalidDataException>(async () => await results.ExistingNodesAsync().ToListAsync());
+        var error = await Assert.ThrowsAsync<InvalidDataException>(async () => await results.ExistingNodesAsync(TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("could not decrypt", error.Message);
     }

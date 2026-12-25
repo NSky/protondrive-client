@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.ComponentModel;
+using NSkyLabs.ProtonDrive.Cli.Terminal;
 using NSkyLabs.ProtonDrive.Sync;
 
 namespace NSkyLabs.ProtonDrive.Cli.Service;
@@ -165,11 +166,49 @@ internal static class ServiceCommand
             Console.WriteLine(problem);
         }
 
+        // Running counts too, not only enabled: a unit can be started by hand.
+        var bothOn = (watch == "enabled" || IsActive(WatchUnit)) && (timer == "enabled" || IsActive(TimerUnit));
+        var (title, details) = DescribeModes(watch == "enabled", timer == "enabled", bothOn);
+        Console.WriteLine();
+        Console.WriteLine(bothOn ? Ansi.OutputWarning(title) : Ansi.Heading(title));
+        Console.WriteLine(details);
         Console.WriteLine();
 
         RunInteractive("systemctl", "--user", "--no-pager", "--lines=15", "status", WatchUnit, TimerUnit, TimerServiceUnit);
         return 0;
     }
+
+    /// <summary>
+    /// What the units that <c>systemctl status</c> lists are for: two modes, of which only one should be on, so some
+    /// of them are always inactive. <paramref name="bothOn"/> turns it into a warning.
+    /// </summary>
+    internal static (string Title, string Details) DescribeModes(bool watchEnabled, bool timerEnabled, bool bothOn)
+    {
+        var modes = $"""
+              {Marker(watchEnabled)} Continuous: watches for file changes in the background
+                    {WatchUnit}
+              {Marker(timerEnabled)} Every 15 minutes: one sync pass, nothing runs in between
+                    {TimerUnit}, which starts {TimerServiceUnit}
+            """;
+
+        return bothOn
+            ? ("WARNING: both background sync modes are on. Only one should run at a time.", $"""
+                {modes}
+                  They do the same work. Keep one; enabling it turns the other off:
+                    {AppInfo.CommandName} service enable           (continuous)
+                    {AppInfo.CommandName} service enable --timer   (every 15 minutes)
+                """)
+            : ("Background sync has two modes. Only one should run at a time.", $"""
+                {modes}
+                  "inactive (dead)" below is normal for a mode that is off, and for
+                  {TimerServiceUnit} between passes. To switch modes, which turns the
+                  other one off: {AppInfo.CommandName} service enable [--timer]
+                """);
+
+        static string Marker(bool on) => on ? "[on] " : "[off]";
+    }
+
+    private static bool IsActive(string unit) => Run("systemctl", "--user", "is-active", unit).Output.Trim() == "active";
 
     private static void EnableLinger()
     {

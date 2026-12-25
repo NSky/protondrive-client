@@ -15,6 +15,9 @@ internal static class Ansi
     /// <summary>Headings in the help text, on stdout: bold bright blue.</summary>
     public static string Heading(string text) => OutputEnabled ? $"\u001b[{HeadingCode}m{text}\u001b[0m" : text;
 
+    /// <summary>Something wrong that the user should fix, on stdout: bold yellow.</summary>
+    public static string OutputWarning(string text) => OutputEnabled ? $"\u001b[1;33m{text}\u001b[0m" : text;
+
     /// <summary>Conflicts and anything that needs the user's attention.</summary>
     public static string Conflict(string text) => Wrap("1;33", text);
 

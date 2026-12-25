@@ -3,6 +3,15 @@
 All notable changes to protondrive-client are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.7] - Unreleased
+
+### Changed
+
+- **`service status` explains the background sync modes on Linux.** It lists the systemd units of both modes, though
+  only one mode should be on. Now it says so, marks the one that is on, and warns when both are.
+- **Proton Drive SDK 0.39.0.** A file whose stored modification date is invalid now gets its upload date, in listings,
+  downloads and sync, instead of a date in the year 1.
+
 ## [0.4.6] - 2026-12-21
 
 ### Security

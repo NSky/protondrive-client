@@ -227,6 +227,9 @@ To check on it, with the last lines of its log:
 protondrive service status
 ```
 
+On Linux it lists the systemd units of both modes and marks the one that is on. The other mode's units show as
+"inactive (dead)", which is normal; if both modes are on, it warns you.
+
 The full log is in the journal on Linux (`journalctl --user -u protondrive-sync-watch`, timer mode:
 `-u protondrive-sync`), in `%LOCALAPPDATA%\protondrive\state\logs\sync.log` on Windows and in
 `~/Library/Application Support/protondrive/state/logs/sync.log` on macOS.

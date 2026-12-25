@@ -24,4 +24,29 @@ public sealed class ServiceCommandTests
 
         Assert.Equal("The systemd unit protondrive-sync.timer is not installed. Install protondrive with 'sudo make install' or the release's install.sh.", message);
     }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Status_explains_the_two_modes_and_marks_the_one_that_is_on(bool watch, bool timer)
+    {
+        var (title, details) = ServiceCommand.DescribeModes(watch, timer, bothOn: false);
+
+        Assert.Equal("Background sync has two modes. Only one should run at a time.", title);
+        Assert.Contains($"{(watch ? "[on] " : "[off]")} Continuous: watches for file changes in the background", details, StringComparison.Ordinal);
+        Assert.Contains($"{(timer ? "[on] " : "[off]")} Every 15 minutes: one sync pass", details, StringComparison.Ordinal);
+        Assert.All(details.Split('\n'), line => Assert.InRange(line.TrimEnd().Length, 0, 80));
+        Assert.Contains("\"inactive (dead)\" below is normal", details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Status_warns_when_both_modes_are_on()
+    {
+        var (title, details) = ServiceCommand.DescribeModes(watchEnabled: true, timerEnabled: true, bothOn: true);
+
+        Assert.StartsWith("WARNING: both background sync modes are on.", title, StringComparison.Ordinal);
+        Assert.Contains("protondrive service enable --timer", details, StringComparison.Ordinal);
+        Assert.DoesNotContain("is normal", details, StringComparison.Ordinal);
+    }
 }
